@@ -1,0 +1,936 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Report Queue</title>
+<style>
+  :root{
+    --white:#ffffff; --slate50:#f8fafc; --slate100:#f1f5f9; --slate200:#e2e8f0;
+    --slate300:#cbd5e1; --slate400:#94a3b8; --slate500:#64748b; --slate600:#475569;
+    --slate700:#334155; --slate900:#0f172a;
+    --indigo50:#eef2ff; --indigo100:#e0e7ff; --indigo500:#6366f1; --indigo600:#4f46e5;
+    --amber50:#fffbeb; --amber700:#b45309;
+    --green50:#f0fdf4; --green700:#15803d;
+    --rose50:#fff1f2; --rose700:#be123c;
+    --blue50:#eff6ff; --blue700:#1d4ed8;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    margin:0;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    font-size:13px;color:var(--slate900);background:var(--slate50);-webkit-font-smoothing:antialiased;
+  }
+  .app{display:flex;height:100%;}
+
+  /* ---------------- left: queue ---------------- */
+  .queue{flex:0 0 380px;display:flex;flex-direction:column;background:var(--white);border-right:1px solid var(--slate200);}
+  .qhead{padding:14px 16px 10px;border-bottom:1px solid var(--slate200);}
+  h1{margin:0 0 2px;font-size:15px;font-weight:600;}
+  .sub{color:var(--slate500);font-size:11.5px;}
+  .tabrow{display:flex;align-items:center;gap:8px;margin-top:11px;flex-wrap:wrap;}
+  .tabs{display:flex;gap:6px;flex-wrap:wrap;}
+  /* Pushed to the far right so it reads as an action on the whole list rather
+     than as one more filter chip sitting alongside All / Cued / Run.
+     flex:none and nowrap matter: once anything has been cancelled a fourth tab
+     appears, and without them the button is the thing that gives, squeezing to
+     67px and wrapping its own label over two lines. Let the row wrap instead. */
+  .btn-sm{
+    padding:5px 10px;font-size:11.5px;margin-left:auto;
+    white-space:nowrap;flex:none;
+  }
+  /* EPOS checkboxes sit inline in the header meta line. nowrap keeps a number
+     from being split from its own box when the row wraps. */
+  .btn-xs{padding:2px 8px;font-size:10.5px;white-space:nowrap;margin-left:4px;}
+  .eposbox{
+    display:inline-flex;align-items:center;gap:4px;margin-right:9px;
+    white-space:nowrap;cursor:pointer;font-variant-numeric:tabular-nums;
+  }
+  .eposbox input{margin:0;cursor:pointer;}
+  .tab{
+    border:1px solid var(--slate200);background:var(--white);color:var(--slate600);
+    border-radius:999px;padding:4px 10px;font-size:11.5px;cursor:pointer;user-select:none;
+    display:inline-flex;gap:5px;align-items:center;
+  }
+  .tab:hover{background:var(--slate50);}
+  .tab.on{background:var(--indigo50);border-color:var(--indigo500);color:var(--indigo600);font-weight:500;}
+  .tab .c{color:var(--slate400);font-size:10.5px;}
+  .tab.on .c{color:var(--indigo600);}
+
+  .qlist{flex:1;overflow:auto;}
+  .run{
+    padding:10px 16px;border-bottom:1px solid var(--slate100);cursor:pointer;
+    display:flex;gap:10px;align-items:flex-start;
+  }
+  .run:hover{background:var(--slate50);}
+  .run.on{background:var(--indigo50);box-shadow:inset 3px 0 0 var(--indigo600);}
+  .run .body{flex:1;min-width:0;}
+  .run .nm{font-weight:500;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .run .meta{color:var(--slate500);font-size:11px;margin-top:2px;}
+  .badge{display:inline-block;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:500;white-space:nowrap;}
+  .b-staged{background:var(--amber50);color:var(--amber700);}
+  .b-generated{background:var(--green50);color:var(--green700);}
+  .b-error{background:var(--rose50);color:var(--rose700);}
+  .b-other{background:var(--slate100);color:var(--slate600);}
+  .b-cancelled{background:var(--slate100);color:var(--slate400);text-decoration:line-through;}
+  .qempty{padding:40px 16px;text-align:center;color:var(--slate400);}
+  .run .side{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none;}
+  .run .amt{font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--slate900);}
+  .run .amt.zero{font-weight:400;color:var(--slate400);}
+
+  /* One period for every cued run, set here instead of run by run. */
+  .bulk{display:flex;align-items:center;gap:6px;margin-top:10px;flex-wrap:wrap;font-size:11px;color:var(--slate500);}
+  .bulk input{
+    font:inherit;font-size:11.5px;padding:3px 6px;border:1px solid var(--slate200);
+    border-radius:6px;background:var(--white);color:var(--slate900);
+  }
+  .bulk input:focus{outline:none;border-color:var(--indigo500);box-shadow:0 0 0 3px rgba(99,102,241,.15);}
+  .bulk .btn-sm{margin-left:0;}
+
+  .qfoot{
+    flex:0 0 auto;padding:11px 16px;border-top:1px solid var(--slate200);background:var(--white);
+    display:flex;align-items:center;gap:10px;
+  }
+  .qfoot .tot{flex:1;min-width:0;font-size:11.5px;color:var(--slate500);}
+  .qfoot .tot b{display:block;font-size:15px;font-weight:600;color:var(--slate900);font-variant-numeric:tabular-nums;}
+
+  /* ---------------- right: preview ---------------- */
+  .pane{flex:1;display:flex;flex-direction:column;min-width:0;}
+  .phead{padding:14px 20px;background:var(--white);border-bottom:1px solid var(--slate200);}
+  .ptitle{display:flex;align-items:baseline;gap:10px;}
+  .ptitle h2{margin:0;font-size:16px;font-weight:600;}
+  .pmeta{color:var(--slate500);font-size:11.5px;margin-top:3px;}
+  .pmeta b{color:var(--slate700);font-weight:500;}
+  .period{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap;}
+  .period label{font-size:11px;color:var(--slate500);}
+  .period input{
+    font:inherit;font-size:12px;padding:4px 7px;border:1px solid var(--slate200);
+    border-radius:6px;background:var(--white);color:var(--slate900);
+  }
+  .period input:focus{outline:none;border-color:var(--indigo500);box-shadow:0 0 0 3px rgba(99,102,241,.15);}
+  .note{font-size:11px;color:var(--slate400);}
+
+  .pbody{flex:1;overflow:auto;padding:16px 20px;}
+  .tiles{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;}
+  .tile{background:var(--white);border:1px solid var(--slate200);border-radius:8px;padding:8px 13px;min-width:92px;}
+  .tile .n{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums;}
+  .tile .l{font-size:9.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--slate500);margin-top:2px;}
+  .tile.warn .n{color:var(--rose700);}
+  .tile.ok .n{color:var(--green700);}
+
+  h3{margin:18px 0 7px;font-size:12px;font-weight:600;color:var(--slate700);}
+  h3:first-child{margin-top:0;}
+  table{width:100%;border-collapse:separate;border-spacing:0;background:var(--white);
+        border:1px solid var(--slate200);border-radius:8px;overflow:hidden;}
+  th{background:var(--slate50);text-align:left;font-size:9.5px;font-weight:600;text-transform:uppercase;
+     letter-spacing:.05em;color:var(--slate500);padding:7px 9px;border-bottom:1px solid var(--slate200);white-space:nowrap;}
+  td{padding:6px 9px;border-bottom:1px solid var(--slate100);font-size:12px;}
+  tr:last-child td{border-bottom:none;}
+  .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}
+  .muted{color:var(--slate400);}
+  .ok{color:var(--green700);}
+  .bad{color:var(--rose700);font-weight:500;}
+  .batchrow td{background:var(--slate50);font-weight:500;}
+
+  .empty{padding:60px 20px;text-align:center;color:var(--slate400);}
+  .empty .big{font-size:14px;color:var(--slate500);margin-bottom:4px;}
+
+  .actionbar{
+    flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:11px 20px;
+    background:var(--white);border-top:1px solid var(--slate200);
+  }
+  .btn{padding:7px 14px;border-radius:7px;font:inherit;font-size:12.5px;font-weight:500;cursor:pointer;border:1px solid transparent;}
+  .btn-primary{background:var(--indigo600);color:#fff;}
+  .btn-primary:hover:not(:disabled){background:var(--indigo500);}
+  .btn-primary:disabled{background:var(--slate200);color:var(--slate400);cursor:not-allowed;}
+  .btn-ghost{background:var(--white);border-color:var(--slate200);color:var(--slate600);}
+  .btn-ghost:hover:not(:disabled){background:var(--slate50);}
+  .spacer{flex:1;}
+  .mailrow{display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap;}
+  .mailmode{font-size:11px;font-weight:500;}
+  .mailmode.test{color:#b45309;}
+  .mailmode.live{color:#047857;}
+  .meta.mail{color:var(--slate500);}
+  .meta.mail.ok{color:#047857;}
+  .meta.mail.bad{color:#b91c1c;font-weight:500;}
+  #sendperiod{font-size:11px;padding:3px 4px;max-width:150px;}
+  /* #eposPick was a <select> capped at 150px; it is now an inline row of
+     checkboxes that needs the width, so the cap is deliberately not inherited. */
+  #eposPick{font-size:11px;display:inline-flex;align-items:center;flex-wrap:wrap;gap:2px 0;}
+  [hidden]{display:none !important;}
+  .overlay{position:fixed;inset:0;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;padding:24px;z-index:50;}
+  .panel{background:#fff;border-radius:10px;width:640px;max-width:100%;max-height:100%;display:flex;flex-direction:column;box-shadow:0 20px 50px rgba(15,23,42,.3);}
+  .panelhead{padding:16px 20px 12px;border-bottom:1px solid var(--slate200);}
+  .panelhead h2{margin:0;font-size:16px;font-weight:600;color:var(--slate900);}
+  .panelbody{padding:14px 20px;overflow:auto;display:flex;flex-direction:column;gap:10px;}
+  .fld{display:flex;flex-direction:column;gap:4px;font-size:11.5px;font-weight:500;color:var(--slate500);}
+  .fld input,.fld textarea{font:inherit;font-size:13px;font-weight:400;color:var(--slate900);padding:7px 9px;border:1px solid var(--slate200);border-radius:6px;background:#fff;}
+  .fld textarea{resize:vertical;line-height:1.45;}
+  .fld input:focus,.fld textarea:focus{outline:none;border-color:var(--indigo500);box-shadow:0 0 0 3px rgba(99,102,241,.15);}
+  .testbox{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border:1px solid var(--slate200);border-radius:8px;}
+  .check{font-size:13px;color:var(--slate900);display:flex;align-items:center;gap:6px;}
+  .note.test{color:#b45309;}
+  .note.live{color:#b91c1c;font-weight:500;}
+  .pickrow{display:flex;gap:6px;align-items:center;}
+  .pickrow input{flex:1 1 auto;min-width:0;}
+  .pickrow .btn{flex:0 0 auto;}
+  .panelerr{color:#b91c1c;font-size:12px;font-weight:500;}
+  .panelfoot{padding:12px 20px;border-top:1px solid var(--slate200);display:flex;justify-content:flex-end;gap:8px;}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div class="queue">
+    <div class="qhead">
+      <h1>Report Queue</h1>
+      <div class="sub">Cued and completed reports.</div>
+      <div class="mailrow"><span id="mailmode" class="mailmode"></span><button class="btn btn-ghost btn-sm" id="emailsettings">Email settings</button></div>
+      <div class="tabrow">
+        <div class="tabs" id="tabs"></div>
+        <button class="btn btn-ghost btn-sm" id="clearqueue" hidden>Clear queue</button>
+      </div>
+      <div class="bulk" id="bulk" hidden>
+        <span>Period for all cued</span>
+        <input type="date" id="bs">
+        <span>to</span>
+        <input type="date" id="be">
+        <button class="btn btn-ghost btn-sm" id="bulkapply">Apply</button>
+      </div>
+    </div>
+    <div class="qlist" id="qlist"></div>
+    <div class="qfoot" id="qfoot" hidden>
+      <div class="tot" id="qtot"></div>
+      <button class="btn btn-primary" id="genall">Generate all</button>
+    </div>
+    <div class="qfoot" id="qsend" hidden>
+      <div class="tot" id="qsendtot"></div>
+      <select id="sendperiod" title="Report period to email"></select>
+      <button class="btn btn-primary" id="sendall">Send</button>
+    </div>
+  </div>
+
+  <div class="pane">
+    <div class="phead" id="phead"></div>
+    <div class="pbody" id="pbody"></div>
+    <div class="actionbar">
+      <span class="note" id="status"></span>
+      <div class="spacer"></div>
+      <button class="btn btn-ghost" id="unstage" disabled>Remove from queue</button>
+      <button class="btn btn-ghost" id="generate" disabled>Generate PDF</button>
+      <button class="btn btn-primary" id="sendone" disabled>Email report</button>
+    </div>
+  </div>
+
+</div>
+
+<div class="overlay" id="mailpanel" hidden>
+  <div class="panel" role="dialog" aria-labelledby="mailtitle">
+    <div class="panelhead">
+      <h2 id="mailtitle">Email settings</h2>
+      <div class="sub">Sent with every CC Activity Report. {airport} and {end_date} are filled in for each report.</div>
+    </div>
+    <div class="panelbody">
+      <label class="fld"><span>From address</span><input type="email" id="mFrom"></label>
+      <label class="fld"><span>From name</span><input type="text" id="mName"></label>
+      <label class="fld"><span>Replies go to</span><input type="email" id="mReply"></label>
+      <label class="fld"><span>Subject</span><input type="text" id="mSubject"></label>
+      <label class="fld"><span>Message</span><textarea id="mBody" rows="7"></textarea></label>
+      <div class="testbox">
+        <label class="check"><input type="checkbox" id="mTest"> <b>Test mode</b></label>
+        <div class="note" id="mTestNote"></div>
+        <label class="fld" id="mToRow"><span>Test address</span><input type="email" id="mTo"></label>
+      </div>
+      <label class="fld"><span>Save folder</span><span class="pickrow"><input type="text" id="mFolder" placeholder="Leave empty to save to your Desktop"><button type="button" class="btn btn-ghost btn-sm" id="mPick">Choose&hellip;</button></span></label>
+      <div class="note">Where "Generate all" saves the batch of PDFs. Each batch still gets its own dated subfolder inside it. A synced OneDrive folder only exists on the Mac it is synced to.</div>
+      <div class="panelerr" id="mErr" hidden></div>
+    </div>
+    <div class="panelfoot">
+      <button class="btn btn-ghost" id="mCancel">Cancel</button>
+      <button class="btn btn-primary" id="mSave">Save</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/*RECON_JS*/
+</script>
+
+<script>
+// Injected by the FileMaker web viewer calculation.
+//   runs      : one row per ReportRun
+//   airports  : id -> name lookup
+//   sel       : the currently selected run's detail + its raw source rows
+var RAW = /*DATA_JSON*/{"runs":[],"airports":[],"recipCounts":[],"invDates":[],"invTotals":[],"airportEpos":[],"totalsFrom":"","sel":{}}/*END_DATA_JSON*/;
+
+function clean(rows){
+  return (rows||[]).filter(function(r){ return r && r.length && String(r[0]).trim() !== ""; });
+}
+function esc(s){
+  return String(s==null?"":s).replace(/[&<>"']/g,function(c){
+    return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
+  });
+}
+function money(n){
+  var v = +n || 0;
+  return (v<0?"-":"") + "$" + Math.abs(v).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g,",");
+}
+function fmtDate(s){
+  s = String(s||"").trim();
+  if (!s) return "";
+  var m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);      // 2026-06-24T00:00:00
+  return m ? (+m[2])+"/"+(+m[3])+"/"+m[1] : s.replace(/T.*$/,"");
+}
+
+var airportName = {};
+clean(RAW.airports).forEach(function(r){ airportName[String(r[0]).trim()] = r[1]; });
+
+// Recipient counts arrive as their own result set, keyed by AirportID, rather
+// than joined onto the run rows in SQL — joining fans out and inflates counts.
+var recipCount = {};
+clean(RAW.recipCounts).forEach(function(r){ recipCount[String(r[0]).trim()] = +r[1] || 0; });
+
+var runs = clean(RAW.runs).map(function(r){
+  var id  = String(r[0]).trim();
+  var aid = String(r[1]||"").trim();
+  return {
+    id: id,
+    airportID: aid,
+    airport: airportName[aid] || ("Airport " + aid),
+    cued: fmtDate(r[2]),
+    status: String(r[3]||"").trim() || "Staged",
+    pdf: String(r[4]||"").trim(),
+    periodStart: fmtDate(r[5]),
+    periodEnd: fmtDate(r[6]),
+    // ISO copies for the per-run totals; ExecuteSQL returns dates as YYYY-MM-DD.
+    psISO: String(r[5]||"").trim().slice(0,10),
+    peISO: String(r[6]||"").trim().slice(0,10),
+    recipients: recipCount[aid] || 0,
+    // EposFilter is stored comma-separated, never return-separated: the value
+    // flows into this JSON payload, a PDF filename and an email subject, and a
+    // carriage return corrupts all three. Empty means every EPOS on the account.
+    epos: String(r[7]||"").split(",").map(function(s){ return s.trim(); }).filter(Boolean),
+    sentAt: String(r[8]||"").trim(),
+    emailResult: String(r[9]||"").trim()
+  };
+});
+
+// ---- Per-run net for the list -----------------------------------------------
+// invTotals holds one summed row per EPOS + invoice (cNet is stored negative).
+// A run's net is every invoice for its airport's EPOS numbers whose posted date
+// falls in that run's period -- the same invoice-date rule the preview and the
+// server use, so the number here is the number the PDF will print.
+var invDate = {};
+clean(RAW.invDates).forEach(function(d){ invDate[String(d[0]).trim()] = String(d[1]||"").slice(0,10); });
+var eposByAirport = {};
+clean(RAW.airportEpos).forEach(function(r){
+  var a = String(r[0]).trim();
+  (eposByAirport[a] = eposByAirport[a] || []).push(String(r[1]||"").trim());
+});
+var totByEpos = {};
+clean(RAW.invTotals).forEach(function(r){
+  var e = String(r[0]).trim();
+  (totByEpos[e] = totByEpos[e] || []).push({ ref: String(r[1]).trim(), net: -(+r[2]||0) });
+});
+var totalsFrom = String(RAW.totalsFrom||"");
+
+// Returns { net, invoices } or null when it cannot be worked out here: no period
+// on the run, or a period older than the totals window the calc sends.
+function runTotals(r){
+  if (!r.psISO || !r.peISO) return null;
+  if (totalsFrom && r.psISO < totalsFrom) return null;
+  var net = 0, refs = {};
+  (eposByAirport[r.airportID]||[]).forEach(function(e){
+    if (r.epos.length && r.epos.indexOf(e) < 0) return;   // a run limited to some EPOS
+    (totByEpos[e]||[]).forEach(function(t){
+      var d = invDate[t.ref];
+      if (d && d >= r.psISO && d <= r.peISO){ net += t.net; refs[t.ref] = 1; }
+    });
+  });
+  return { net: Math.round(net*100)/100, invoices: Object.keys(refs).length };
+}
+
+var sel = RAW.sel || {};
+var selectedID = String(sel.runID||"").trim();
+
+// The reimbursement rows arrive unfiltered by date; the period is applied here so
+// changing the dates re-renders instantly instead of rebuilding the data: URL.
+var period = { start: sel.periodStartISO || "", end: sel.periodEndISO || "" };
+function inPeriod(v){
+  var d = String(v||"").slice(0,10);
+  if (!d) return true;
+  if (period.start && d < period.start) return false;
+  if (period.end   && d > period.end)   return false;
+  return true;
+}
+
+var state = { filter: "open" };
+var MAIL = RAW.email || { test: true, to: "" };
+var $ = function(id){ return document.getElementById(id); };
+
+function statusClass(s){
+  var k = s.toLowerCase();
+  if (k === "staged") return "b-staged";
+  if (k === "generated" || k === "complete" || k === "sent") return "b-generated";
+  if (k === "error" || k === "failed") return "b-error";
+  if (k === "cancelled" || k === "canceled") return "b-cancelled";
+  return "b-other";
+}
+
+// A cancelled run is neither cued nor run -- bucket it separately rather than
+// letting "not staged" imply it was generated.
+function bucket(status){
+  var k = String(status||"").toLowerCase();
+  if (k === "staged") return "staged";
+  if (k === "cancelled" || k === "canceled") return "cancelled";
+  return "generated";
+}
+
+// Which list a run belongs in. bucket() goes by Status alone, which is still
+// what the cued and cancelled checks want; this also splits off the ones that
+// have actually been emailed, so a sent report drops out of Run and out of the
+// default view instead of piling up in the list forever. Only a real send
+// stamps sentAt, so a test email leaves a run in Run, where it belongs. Nothing
+// is deleted: the Sent tab is how you get the history back, and the record is
+// also the only copy of the PDF and the only proof of what went to whom.
+function lane(r){
+  var b = bucket(r.status);
+  if (b === "staged" || b === "cancelled") return b;
+  return r.sentAt ? "sent" : "generated";
+}
+
+function counts(){
+  var c = { all: runs.length, staged: 0, generated: 0, cancelled: 0, sent: 0 };
+  runs.forEach(function(r){ c[lane(r)]++; });
+  c.open = c.staged + c.generated;
+  return c;
+}
+
+function visible(){
+  return runs.filter(function(r){
+    if (state.filter === "all") return true;
+    var l = lane(r);
+    // Open is everything still in play: cued, or run but not emailed yet.
+    if (state.filter === "open") return l === "staged" || l === "generated";
+    return l === state.filter;
+  });
+}
+
+function renderTabs(){
+  var c = counts();
+  var defs = [["open","Open",c.open],["staged","Cued",c.staged],["generated","Run",c.generated]];
+  // Sent and Cancelled only appear once there is something in them. All stays
+  // last so the full list, sent reports included, is always one click away.
+  if (c.sent) defs.push(["sent","Sent",c.sent]);
+  if (c.cancelled) defs.push(["cancelled","Cancelled",c.cancelled]);
+  defs.push(["all","All",c.all]);
+  // If the tab we were on has just disappeared -- the last cancelled run got
+  // cleared, say -- fall back to Open rather than render an empty list with no
+  // tab lit up. renderTabs runs before renderList, so this corrects both.
+  if (!defs.some(function(d){ return d[0] === state.filter; })) state.filter = "open";
+  $("tabs").innerHTML = defs.map(function(d){
+    return '<span class="tab'+(state.filter===d[0]?" on":"")+'" data-f="'+d[0]+'">'
+         + d[1]+'<span class="c">'+d[2]+'</span></span>';
+  }).join("");
+  // Cancelled runs count towards this too, because the script deletes both.
+  // Generated and Error runs are excluded and the script will not touch them:
+  // a Generated run's container is the only surviving copy of its PDF.
+  // Hidden rather than disabled when there is nothing to clear: a permanently
+  // greyed button is just clutter, and the count on the label is what makes the
+  // scale of the action obvious before it is clicked.
+  var clear = $("clearqueue");
+  var clearable = c.staged + c.cancelled;
+  clear.hidden = !clearable;
+  clear.textContent = "Clear queue (" + clearable + ")";
+}
+
+// What happened to this run's email, if anything has. EmailResult holds "Sent",
+// "TEST sent" or the failure; only a real send stamps sentAt.
+function emailLine(r){
+  if (r.sentAt) return '<div class="meta mail ok">Emailed '+esc(r.sentAt)+'</div>';
+  if (!r.emailResult) return '';
+  if (r.emailResult === "TEST sent") return '<div class="meta mail">Test email sent</div>';
+  return '<div class="meta mail bad" title="'+esc(r.emailResult)+'">Email failed</div>';
+}
+
+function renderList(){
+  var rows = visible();
+  $("qlist").innerHTML = rows.length ? rows.map(function(r){
+    var period = (r.periodStart||r.periodEnd)
+      ? r.periodStart+" – "+r.periodEnd
+      : '<span class="muted">no period set</span>';
+    var t = runTotals(r);
+    var amt = !t ? '<span class="amt zero">—</span>'
+            : t.invoices ? '<span class="amt">'+money(t.net)+'</span>'
+            : '<span class="amt zero">no activity</span>';
+    return '<div class="run'+(r.id===selectedID?" on":"")+'" data-id="'+r.id+'">'
+      + '<div class="body">'
+      +   '<div class="nm">'+esc(r.airport)+'</div>'
+      +   '<div class="meta">'+period+(r.epos.length ? ' · EPOS '+esc(r.epos.join(", ")) : '')+' · '+r.recipients+' recipient'+(r.recipients===1?"":"s")+'</div>'
+      +   emailLine(r)
+      + '</div>'
+      + '<div class="side">'+amt
+      +   '<span class="badge '+statusClass(r.status)+'">'+esc(r.status)+'</span></div>'
+      + '</div>';
+  }).join("") : '<div class="qempty">No reports in this view.</div>';
+}
+
+function cuedRuns(){ return runs.filter(function(r){ return bucket(r.status) === "staged"; }); }
+
+// Bulk send works one report period at a time. Older runs are Generated and unsent
+// too, so "everything generated" would email them all.
+function periodKey(r){ return r.psISO+"|"+r.peISO; }
+function unsent(r){ return r.status === "Generated" && !r.sentAt && r.psISO && r.peISO; }
+// No activity means nothing to report, and a null total means the period is older
+// than the totals window, so bulk leaves both out. Single Send can still do one.
+function ready(r){ var t = runTotals(r); return unsent(r) && t && t.invoices > 0; }
+function readyForPeriod(k){ return runs.filter(function(r){ return ready(r) && periodKey(r) === k; }); }
+
+var sendPeriod = "";
+function renderSend(){
+  var keys = {};
+  runs.forEach(function(r){ if (ready(r)) { var pk = periodKey(r); keys[pk] = (keys[pk] || 0) + 1; } });
+  var list = Object.keys(keys).sort().reverse();
+  $("qsend").hidden = !list.length;
+  if (!list.length) return;
+  // Still the newest period. Picking the period with the most ready reports was
+  // tried and reverted: the largest pile is not the newest batch, so it only
+  // moved the surprise somewhere else. The count on every option below is what
+  // actually tells you how big each period is before you send it.
+  if (!keys[sendPeriod]) sendPeriod = list[0];
+  $("sendperiod").innerHTML = list.map(function(k){
+    var p = k.split("|");
+    return '<option value="'+k+'"'+(k===sendPeriod?" selected":"")+'>'+esc(fmtDate(p[0]))+' – '+esc(fmtDate(p[1]))+' ('+keys[k]+')</option>';
+  }).join("");
+  var rows = readyForPeriod(sendPeriod);
+  var none = rows.filter(function(r){ return !r.recipients; }).length;
+  $("qsendtot").textContent = rows.length+' ready to email'+(none ? ' · '+none+' with no recipients, will be skipped' : '');
+  $("sendall").textContent = (MAIL.test ? "Send test" : "Send")+" ("+rows.length+")";
+}
+
+// Footer: how many are cued, their combined net, and the one button that runs
+// them all. Shown whenever anything is cued, whatever tab is open.
+function renderFoot(){
+  var cued = cuedRuns();
+  $("qfoot").hidden = !cued.length;
+  $("bulk").hidden  = !cued.length;
+  if (!cued.length) return;
+  var net = 0, unknown = 0;
+  cued.forEach(function(r){ var t = runTotals(r); if (t) net += t.net; else unknown++; });
+  $("qtot").innerHTML = '<b>'+money(net)+'</b>'
+    + cued.length+' cued report'+(cued.length===1?"":"s")+' · net'
+    + (unknown ? ' · '+unknown+' without a total' : '');
+  $("genall").textContent = "Generate all (" + cued.length + ")";
+}
+
+// Seed the bulk period with the period most of the cued runs already share, so
+// Apply is a no-op until someone actually changes it.
+(function(){
+  var seen = {}, best = "", n = 0;
+  cuedRuns().forEach(function(r){
+    if (!r.psISO || !r.peISO) return;
+    var k = r.psISO+"|"+r.peISO; seen[k] = (seen[k]||0) + 1;
+    if (seen[k] > n){ n = seen[k]; best = k; }
+  });
+  var p = best ? best.split("|") : [sel.periodStartISO||"", sel.periodEndISO||""];
+  $("bs").value = p[0]; $("be").value = p[1];
+})();
+
+// A cued run on a multi-EPOS account can be limited to any subset of its EPOS
+// numbers. Once generated the PDF already reflects its EPOS, so it is shown
+// rather than offered.
+//
+// Checkboxes with an explicit Apply, not a multi-select or apply-on-click:
+// saving rebuilds the whole web viewer, so applying per click would reload the
+// page underneath someone halfway through picking two of three. One button,
+// one round-trip, and nothing is saved until the selection is what they meant.
+function eposControl(r, epos){
+  var all = (eposByAirport[r.airportID]||[]).filter(function(e, i, a){ return e && a.indexOf(e) === i; });
+  if (r.status !== "Staged" || all.length < 2){
+    return '<b>'+esc(r.epos.length ? r.epos.join(", ") : (epos||"none"))+'</b>';
+  }
+  // No filter means every EPOS, so show them all ticked rather than all blank:
+  // "all of them" and "none of them" produce the same report, and ticked is the
+  // one that matches what the report will actually contain.
+  var on = r.epos.length ? r.epos : all;
+  return '<span id="eposPick" data-saved="'+esc(r.epos.join(","))+'">'
+    + all.map(function(e){
+        return '<label class="eposbox"><input type="checkbox" value="'+esc(e)+'"'
+             + (on.indexOf(e) >= 0 ? " checked" : "") + '>' + esc(e) + '</label>';
+      }).join("")
+    + '<button class="btn btn-ghost btn-xs" id="eposApply" hidden>Apply</button>'
+    + '</span>';
+}
+
+// What the checkboxes currently mean, normalised the way the field stores it:
+// "" for every EPOS, otherwise a comma-separated subset. All ticked and none
+// ticked both mean every EPOS, so both normalise to "".
+function eposPicked(){
+  var box = $("eposPick");
+  if (!box) return null;
+  var inputs = [].slice.call(box.querySelectorAll('input[type=checkbox]'));
+  var picked = inputs.filter(function(i){ return i.checked; }).map(function(i){ return i.value; });
+  return (picked.length === 0 || picked.length === inputs.length) ? "" : picked.join(",");
+}
+
+// Apply appears only when the selection differs from what is saved, so the
+// button's presence is the "unsaved changes" indicator.
+function syncEposApply(){
+  var box = $("eposPick"), btn = $("eposApply");
+  if (!box || !btn) return;
+  var now = eposPicked(), saved = box.getAttribute("data-saved") || "";
+  btn.hidden = (now === saved);
+  btn.textContent = now === "" ? "Apply (all)" : "Apply (" + now.split(",").length + ")";
+}
+
+function renderHead(){
+  if (!selectedID){ $("phead").innerHTML = ""; return; }
+  var r = runs.filter(function(x){ return x.id===selectedID; })[0] || {};
+  var epos = (sel.epos||[]).join(", ");
+  $("phead").innerHTML =
+      '<div class="ptitle"><h2>'+esc(r.airport||"")+'</h2>'
+    + '<span class="badge '+statusClass(r.status||"")+'">'+esc(r.status||"")+'</span></div>'
+    + '<div class="pmeta">EPOS '+eposControl(r, epos)+' · '
+    +   'Recipients <b>'+esc((sel.recipients||[]).join(", ")||"none")+'</b></div>'
+    + '<div class="period">'
+    +   '<label>Period</label>'
+    +   '<input type="date" id="ps" value="'+esc(sel.periodStartISO||"")+'">'
+    +   '<label>to</label>'
+    +   '<input type="date" id="pe" value="'+esc(sel.periodEndISO||"")+'">'
+    +   (sel.periodFromRun ? '<span class="note">from the staged run</span>'
+                           : '<span class="note">this run has no stored period — showing the default range</span>')
+    + '</div>';
+
+  ["ps","pe"].forEach(function(id){
+    var el = $(id);
+    if (!el) return;
+    el.addEventListener("change", function(){
+      period.start = $("ps").value;
+      period.end   = $("pe").value;
+      renderPreview();          // instant, from rows already in the page
+      // Keep this run's row in the list, and the queue total, in step.
+      runs.forEach(function(x){
+        if (x.id !== selectedID) return;
+        x.psISO = period.start; x.peISO = period.end;
+        x.periodStart = fmtDate(period.start); x.periodEnd = fmtDate(period.end);
+      });
+      renderList(); renderFoot();
+      var note = document.querySelector(".period .note");
+      if (note) note.textContent = "period saved";
+      // Persist in the background. The script deliberately does not change layout,
+      // so this does not rebuild the page.
+      if (window.FileMaker && window.FileMaker.PerformScript){
+        window.FileMaker.PerformScript("Report - Set Preview Period",
+          JSON.stringify({ runID: selectedID, start: period.start, end: period.end }));
+      }
+    });
+  });
+}
+
+function renderPreview(){
+  var body = $("pbody");
+  if (!selectedID){
+    body.innerHTML = '<div class="empty"><div class="big">No report selected</div>'
+                   + 'Pick a report from the queue to preview what it will contain.</div>';
+    return;
+  }
+
+  // refdocNo -> real invoice date (CCReimbursementPull::dPostDate), trimmed off
+  // the "2026-06-23T00:00:00" form FileMaker hands back.
+  var invDateMap = {};
+  (sel.invoiceDates||[]).forEach(function(d){
+    if (d && d[0]) invDateMap[String(d[0]).trim()] = String(d[1]||"").slice(0,10);
+  });
+  var invDateList = Object.keys(invDateMap).map(function(k){
+    return { refdocNo:k, invoiceDate:invDateMap[k] };
+  });
+
+  // The period now selects by INVOICE date, not batch date. An invoice is the
+  // unit being reported, so once it falls in the period every batch on it
+  // belongs in the report, whatever day those batches happen to carry. Filtering
+  // on batchDate instead used to split an invoice across two reports whenever
+  // its batches straddled the period edge.
+  var reimb = (sel.reimbursements||[]).filter(function(r){
+    var d = invDateMap[String(r[0]).trim()];
+    // No posted date on file: fall back to the batch date rather than dropping
+    // the row silently. Only reachable for an invoice missing from the pull.
+    return inPeriod(d || r[3]);
+  }).map(function(r){
+    return { refdocNo:r[0], batchNo:r[1], epos:r[2], batchDate:r[3], cardType:r[4],
+             saleCount:+r[5]||0, gross:+r[6]||0, procFee:+r[7]||0, net:+r[8]||0, id:r[9] };
+  });
+  var txns = (sel.transactions||[]).map(function(t){
+    return { transDate:t[0], batchNbr:t[1], eposNbr:t[2], invoiceNbr:t[3], cardType:t[4],
+             transId:t[5], aviationTail:t[6], product:t[7], transAmt:+t[8]||0,
+             chargesFees:+t[9]||0, customerNet:+t[10]||0, gallons:t[11] };
+  });
+
+  if (!reimb.length){
+    body.innerHTML = '<div class="empty"><div class="big">Nothing to report for this period</div>'
+      + 'No reimbursement rows found for these EPOS numbers between '
+      + esc(period.start||"?")+' and '+esc(period.end||"?")+'.</div>';
+    return;
+  }
+
+  // Same engine that passes the golden fixture — not a second implementation.
+  var rep;
+  try {
+    rep = buildReconciliationReport({
+      reimbursements: reimb, transactions: txns, invoiceDates: invDateList
+    });
+  } catch (e){
+    body.innerHTML = '<div class="empty"><div class="big">Preview failed</div>'+esc(e.message)+'</div>';
+    return;
+  }
+
+  var g = rep.grandTotal || {};
+  var unmatched = (rep.unmatchedTransactions||[]).length;
+  var html = '<div class="tiles">'
+    + tile(g.txnCount||0, "Transactions")
+    + tile(money(g.gross), "Gross")
+    + tile(money(g.procFee), "Proc Fees")
+    + tile(money(g.net), "Net")
+    + tile(g.matchedCount||0, "Matched", "ok")
+    + (unmatched ? tile(unmatched, "Unmatched", "warn") : "")
+    + '</div>';
+
+  html += '<h3>Invoices and batches</h3><table><thead><tr>'
+       +  '<th>Invoice / Card type</th><th>Batch</th><th>EPOS</th><th>Date</th>'
+       +  '<th class="num">Sales</th><th class="num">Gross</th><th class="num">Fees</th>'
+       +  '<th class="num">Net</th><th>Matched</th></tr></thead><tbody>';
+  (rep.invoices||[]).forEach(function(inv){
+    (inv.batches||[]).forEach(function(b){
+      html += '<tr class="batchrow"><td>Invoice '+esc(inv.refdocNo)+'</td><td>'+esc(b.batchNo)+'</td>'
+           +  '<td>'+esc(b.epos)+'</td><td>'+esc(fmtDate(b.batchDate))+'</td>'
+           +  '<td class="num">'+(b.txnCount||0)+'</td><td class="num">'+money(b.gross)+'</td>'
+           +  '<td class="num">'+money(b.procFee)+'</td><td class="num">'+money(b.net)+'</td>'
+           +  '<td>'+(b.allMatched?'<span class="ok">yes</span>':'<span class="bad">no</span>')+'</td></tr>';
+      (b.cards||[]).forEach(function(c){
+        html += '<tr><td style="padding-left:22px">'+esc(c.cardType)+'</td><td></td><td></td><td></td>'
+             +  '<td class="num">'+(c.saleCount||0)+'</td><td class="num">'+money(c.gross)+'</td>'
+             +  '<td class="num">'+money(c.procFee)+'</td><td class="num">'+money(c.net)+'</td>'
+             +  '<td>'+(c.matched?'<span class="ok">yes</span>':'<span class="bad">no</span>')+'</td></tr>';
+      });
+    });
+  });
+  html += '</tbody></table>';
+
+  var flat = rep.flatTransactions||[];
+  if (flat.length){
+    html += '<h3>Transactions ('+flat.length+')</h3><table><thead><tr>'
+         +  '<th>Date</th><th>Invoice</th><th>Card type</th><th>Product</th><th>Tail</th>'
+         +  '<th class="num">Gallons</th><th class="num">Amount</th><th class="num">Fees</th>'
+         +  '<th class="num">Net</th></tr></thead><tbody>';
+    flat.forEach(function(t){
+      html += '<tr><td>'+esc(t.transDate)+'</td><td>'+esc(t.invoiceNbr)+'</td>'
+           +  '<td>'+esc(t.cardType)+'</td><td>'+esc(t.product||"")+'</td>'
+           +  '<td>'+esc(t.aviationTail||"")+'</td>'
+           +  '<td class="num">'+esc(t.gallons===""||t.gallons==null?"—":t.gallons)+'</td>'
+           +  '<td class="num">'+money(t.transAmt)+'</td><td class="num">'+money(t.chargesFees)+'</td>'
+           +  '<td class="num">'+money(t.customerNet)+'</td></tr>';
+    });
+    html += '</tbody></table>';
+  }
+
+  if (unmatched){
+    html += '<h3>Unmatched transactions ('+unmatched+')</h3>'
+         +  '<table><thead><tr><th>Date</th><th>Batch</th><th>EPOS</th><th>Card type</th>'
+         +  '<th class="num">Amount</th></tr></thead><tbody>';
+    rep.unmatchedTransactions.forEach(function(t){
+      html += '<tr><td>'+esc(t.transDate)+'</td><td>'+esc(t.batchNbr)+'</td><td>'+esc(t.eposNbr)+'</td>'
+           +  '<td>'+esc(t.cardType)+'</td><td class="num">'+money(t.transAmt)+'</td></tr>';
+    });
+    html += '</tbody></table>';
+  }
+
+  body.innerHTML = html;
+}
+
+function tile(n,l,cls){
+  return '<div class="tile '+(cls||"")+'"><div class="n">'+n+'</div><div class="l">'+l+'</div></div>';
+}
+
+$("phead").addEventListener("change", function(e){
+  // Ticking a box only moves the Apply button; nothing is saved yet.
+  if (e.target.type === "checkbox" && e.target.closest("#eposPick")) syncEposApply();
+});
+
+$("phead").addEventListener("click", function(e){
+  if (e.target.id !== "eposApply" || !selectedID) return;
+  var picked = eposPicked();
+  if (picked === null) return;
+  if (window.FileMaker && window.FileMaker.PerformScript){
+    // Sent as an array. The script joins it with commas, so the page never has
+    // to know how the field is stored.
+    window.FileMaker.PerformScript("Report - Set Run EPOS", JSON.stringify({
+      runID: selectedID,
+      epos: picked === "" ? [] : picked.split(",")
+    }));
+  }
+});
+
+function renderActions(){
+  var r = runs.filter(function(x){ return x.id===selectedID; })[0];
+  var cancelled = r && bucket(r.status) === "cancelled";
+  $("generate").disabled = !r || cancelled;
+  $("sendone").disabled  = !r || !unsent(r);
+  $("sendone").textContent = r && r.sentAt ? "Emailed" : (MAIL.test ? "Send test email" : "Email report");
+  $("unstage").disabled  = !r || cancelled;
+  $("status").textContent = r
+    ? (r.pdf ? "PDF: " + r.pdf : "No PDF generated yet.")
+    : "";
+}
+
+function render(){ renderTabs(); renderList(); renderFoot(); renderSend(); renderHead(); renderPreview(); renderActions(); }
+
+$("tabs").addEventListener("click", function(e){
+  var t = e.target.closest(".tab"); if(!t) return;
+  state.filter = t.dataset.f; renderTabs(); renderList();
+});
+
+$("qlist").addEventListener("click", function(e){
+  var el = e.target.closest(".run"); if(!el) return;
+  var id = el.dataset.id;
+  if (window.FileMaker && window.FileMaker.PerformScript){
+    window.FileMaker.PerformScript("Report - Show Run", JSON.stringify({ runID: id }));
+  } else {
+    selectedID = id; render();   // preview mode: selection only, no data refetch
+  }
+});
+
+$("generate").addEventListener("click", function(){
+  if (!selectedID) return;
+  if (window.FileMaker && window.FileMaker.PerformScript){
+    window.FileMaker.PerformScript("Report - Generate PDF", JSON.stringify({ runID: selectedID }));
+  }
+});
+
+$("bulkapply").addEventListener("click", function(){
+  var s0 = $("bs").value, e0 = $("be").value;
+  if (!s0 || !e0) return;
+  if (s0 > e0){ var t = s0; s0 = e0; e0 = t; $("bs").value = s0; $("be").value = e0; }
+  // The script writes the period onto every Staged run and then refreshes the
+  // viewer, so the list, totals and preview all come back with the new dates.
+  if (window.FileMaker && window.FileMaker.PerformScript){
+    window.FileMaker.PerformScript("Report - Set Queue Period", JSON.stringify({ start: s0, end: e0 }));
+  } else {
+    cuedRuns().forEach(function(r){
+      r.psISO = s0; r.peISO = e0; r.periodStart = fmtDate(s0); r.periodEnd = fmtDate(e0);
+    });
+    renderList(); renderFoot();
+  }
+});
+
+$("genall").addEventListener("click", function(){
+  var ids = cuedRuns().map(function(r){ return r.id; });
+  if (!ids.length) return;
+  // No confirm() here: the script asks, with the count and the folder it will
+  // save into, the same way Clear Queue does.
+  if (window.FileMaker && window.FileMaker.PerformScript){
+    window.FileMaker.PerformScript("Report - Generate All PDFs", JSON.stringify({ runIDs: ids }));
+  }
+});
+
+// No confirm() on either send: Report - Send Emails asks, and says whether this is
+// a test or going to customers.
+function sendRuns(ids){
+  if (ids.length && window.FileMaker && window.FileMaker.PerformScript){
+    window.FileMaker.PerformScript("Report - Send Emails", JSON.stringify({ runIDs: ids }));
+  }
+}
+$("sendone").addEventListener("click", function(){ if (selectedID) sendRuns([selectedID]); });
+$("sendall").addEventListener("click", function(){
+  sendRuns(readyForPeriod(sendPeriod).map(function(r){ return r.id; }));
+});
+$("sendperiod").addEventListener("change", function(e){ sendPeriod = e.target.value; renderSend(); });
+
+// ---- Email settings panel --------------------------------------------------
+// Report - Save Email Settings writes these to ReportSetting and returns here, so
+// the page reloads showing what was saved.
+function mailNote(){
+  var on = $("mTest").checked;
+  $("mTestNote").textContent = on
+    ? "Every email goes only to the test address. No customer receives anything."
+    : "Emails go to each account's active recipients.";
+  $("mTestNote").className = "note " + (on ? "test" : "live");
+  $("mToRow").hidden = !on;
+}
+$("emailsettings").addEventListener("click", function(){
+  $("mFrom").value = MAIL.from || "";
+  $("mName").value = MAIL.fromName || "";
+  $("mReply").value = MAIL.replyTo || "";
+  $("mSubject").value = MAIL.subject || "";
+  $("mBody").value = MAIL.body || "";
+  $("mTest").checked = MAIL.test !== false;
+  $("mTo").value = MAIL.to || "";
+  $("mFolder").value = MAIL.outputFolder || "";
+  $("mErr").hidden = true;
+  mailNote();
+  $("mailpanel").hidden = false;
+});
+$("mTest").addEventListener("change", mailNote);
+
+// The folder picker. The script hands the chosen path back through Perform
+// JavaScript in Web Viewer rather than writing the field itself, so the rest of
+// the panel's unsaved edits survive and nothing is stored until Save is clicked.
+window.setOutputFolder = function(p){
+  var el = $("mFolder");
+  if (el && typeof p === "string" && p !== "") el.value = p;
+};
+$("mPick").addEventListener("click", function(){
+  if (window.FileMaker && window.FileMaker.PerformScript){
+    window.FileMaker.PerformScript("Report - Choose Output Folder", "");
+  }
+});
+$("mCancel").addEventListener("click", function(){ $("mailpanel").hidden = true; });
+function looksLikeEmail(v){ return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v); }
+$("mSave").addEventListener("click", function(){
+  var d = {
+    from: $("mFrom").value.trim(), fromName: $("mName").value.trim(),
+    replyTo: $("mReply").value.trim(), subject: $("mSubject").value.trim(),
+    body: $("mBody").value, testMode: $("mTest").checked ? "Y" : "N", to: $("mTo").value.trim(),
+    // No validation: empty is meaningful (save to the Desktop), and a path that
+    // is wrong rather than empty is caught where it matters -- Generate all
+    // prints the full destination in its confirm dialog before it runs.
+    outputFolder: $("mFolder").value.trim()
+  };
+  var err = !looksLikeEmail(d.from) ? "Enter a valid From address."
+    : !looksLikeEmail(d.replyTo) ? "Enter a valid reply address."
+    : !d.subject ? "Enter a subject."
+    : !d.body.trim() ? "Enter a message."
+    : (d.testMode === "Y" && !looksLikeEmail(d.to)) ? "Enter a valid test address, or turn test mode off."
+    : "";
+  $("mErr").textContent = err; $("mErr").hidden = !err;
+  if (err) return;
+  if (window.FileMaker && window.FileMaker.PerformScript){
+    window.FileMaker.PerformScript("Report - Save Email Settings", JSON.stringify(d));
+  }
+});
+$("mailmode").textContent = MAIL.test
+  ? "Test mode: emails go only to " + (MAIL.to || "(no test address set)")
+  : "Live: emails go to customers";
+$("mailmode").className = "mailmode " + (MAIL.test ? "test" : "live");
+
+$("clearqueue").addEventListener("click", function(){
+  // No confirm() here on purpose, unlike the per-row button below. Report -
+  // Clear Queue puts up its own dialog carrying the exact count, and defaults
+  // to Cancel; asking twice for one action trains people to click through.
+  if (window.FileMaker && window.FileMaker.PerformScript){
+    window.FileMaker.PerformScript("Report - Clear Queue", "");
+  }
+});
+
+$("unstage").addEventListener("click", function(){
+  if (!selectedID) return;
+  // The confirm() that used to sit here is gone: Report - Unstage now asks the
+  // question itself, and it asks a better one -- Cancel / Mark cancelled /
+  // Delete -- which a yes-no confirm cannot express.
+  if (window.FileMaker && window.FileMaker.PerformScript){
+    window.FileMaker.PerformScript("Report - Unstage", JSON.stringify({ runID: selectedID }));
+  }
+});
+
+render();
+</script>
+</body>
+</html>

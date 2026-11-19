@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<fmxmlsnippet type="FMObjectList">
+  <Step enable="True" id="89" name="# (comment)">
+    <Restore state="False"/>
+    <Text>Report - Set Queue Period — called by the "Period for all cued" bar in the Report Queue web viewer. Parameter: {"start":"YYYY-MM-DD","end":"YYYY-MM-DD"}. Writes that period onto every Staged run. Generated, Error and Cancelled runs are left alone: their period is part of what was already produced.</Text>
+  </Step>
+  <Step enable="True" id="89" name="# (comment)">
+    <Restore state="False"/>
+    <Text>Creation Date: 10/28/26  By: bc</Text>
+  </Step>
+  <Step enable="True" id="86" name="Set Error Capture">
+    <Set state="True"/>
+  </Step>
+  <Step enable="True" id="141" name="Set Variable">
+    <Value>
+      <Calculation><![CDATA[Let ( s = JSONGetElement ( Get ( ScriptParameter ) ; "start" ) ; If ( Length ( s ) < 10 ; "" ;
+  Date ( Middle ( s ; 6 ; 2 ) ; Middle ( s ; 9 ; 2 ) ; Left ( s ; 4 ) ) ) )]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$start</Name>
+  </Step>
+  <Step enable="True" id="141" name="Set Variable">
+    <Value>
+      <Calculation><![CDATA[Let ( s = JSONGetElement ( Get ( ScriptParameter ) ; "end" ) ; If ( Length ( s ) < 10 ; "" ;
+  Date ( Middle ( s ; 6 ; 2 ) ; Middle ( s ; 9 ; 2 ) ; Left ( s ; 4 ) ) ) )]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$end</Name>
+  </Step>
+  <Step enable="True" id="68" name="If">
+    <Restore state="False"/>
+    <Calculation><![CDATA[IsEmpty ( $start ) or IsEmpty ( $end )]]></Calculation>
+  </Step>
+  <Step enable="True" id="103" name="Exit Script">
+    <Calculation><![CDATA["bad parameter: " & Get ( ScriptParameter )]]></Calculation>
+  </Step>
+  <Step enable="True" id="70" name="End If">
+  </Step>
+  <Step enable="True" id="89" name="# (comment)">
+    <Restore state="False"/>
+    <Text>Stays on the Report Queue layout, like Report - Set Preview Period: it is already a ReportRun layout, so the find works in context without the web viewer blanking.</Text>
+  </Step>
+  <Step enable="True" id="28" name="Perform Find">
+    <Restore state="True"/>
+    <Query>
+      <RequestRow operation="Include">
+        <Criteria>
+          <Field table="ReportRun" id="0" name="Status"/>
+          <Text>==Staged</Text>
+        </Criteria>
+      </RequestRow>
+    </Query>
+  </Step>
+  <Step enable="True" id="68" name="If">
+    <Restore state="False"/>
+    <Calculation><![CDATA[Get ( FoundCount ) = 0]]></Calculation>
+  </Step>
+  <Step enable="True" id="103" name="Exit Script">
+    <Calculation><![CDATA[0]]></Calculation>
+  </Step>
+  <Step enable="True" id="70" name="End If">
+  </Step>
+  <Step enable="True" id="141" name="Set Variable">
+    <Value>
+      <Calculation><![CDATA[Get ( FoundCount )]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$count</Name>
+  </Step>
+  <Step enable="True" id="16" name="Go to Record/Request/Page">
+    <NoInteract state="True"/>
+    <RowPageLocation value="First"/>
+  </Step>
+  <Step enable="True" id="71" name="Loop">
+    <Restore state="False"/>
+    <FlushType value="Always"/>
+  </Step>
+  <Step enable="True" id="76" name="Set Field">
+    <Calculation><![CDATA[$start]]></Calculation>
+    <Field table="ReportRun" id="0" name="PeriodStart"/>
+  </Step>
+  <Step enable="True" id="76" name="Set Field">
+    <Calculation><![CDATA[$end]]></Calculation>
+    <Field table="ReportRun" id="0" name="PeriodEnd"/>
+  </Step>
+  <Step enable="True" id="16" name="Go to Record/Request/Page">
+    <NoInteract state="True"/>
+    <Exit state="True"/>
+    <RowPageLocation value="Next"/>
+  </Step>
+  <Step enable="True" id="75" name="End Loop">
+  </Step>
+  <Step enable="True" id="75" name="Commit Records/Requests">
+    <NoInteract state="True"/>
+    <Option state="False"/>
+    <ESSForceCommit state="False"/>
+  </Step>
+  <Step enable="True" id="89" name="# (comment)">
+    <Restore state="False"/>
+    <Text>Same period onto the Dashboard, so it carries back the other way too.</Text>
+  </Step>
+  <Step enable="True" id="76" name="Set Field">
+    <Calculation><![CDATA[$start]]></Calculation>
+    <Field table="TransactionFile" id="0" name="gStartDate"/>
+  </Step>
+  <Step enable="True" id="76" name="Set Field">
+    <Calculation><![CDATA[$end]]></Calculation>
+    <Field table="TransactionFile" id="0" name="gEndDate"/>
+  </Step>
+  <Step enable="True" id="89" name="# (comment)">
+    <Restore state="False"/>
+    <Text>Rebuild the viewer so every row's period and net total reflect the new dates.</Text>
+  </Step>
+  <Step enable="True" id="141" name="Set Variable">
+    <Value>
+      <Calculation><![CDATA[ReportRun::gSelectedRunID]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$keepSel</Name>
+  </Step>
+  <Step enable="True" id="76" name="Set Field">
+    <Calculation><![CDATA[""]]></Calculation>
+    <Field table="ReportRun" id="0" name="gSelectedRunID"/>
+  </Step>
+  <Step enable="True" id="76" name="Set Field">
+    <Calculation><![CDATA[$keepSel]]></Calculation>
+    <Field table="ReportRun" id="0" name="gSelectedRunID"/>
+  </Step>
+  <Step enable="True" id="103" name="Exit Script">
+    <Calculation><![CDATA[$count]]></Calculation>
+  </Step>
+</fmxmlsnippet>

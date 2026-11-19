@@ -1,0 +1,94 @@
+Let ( [
+
+	fs = Char ( 31 ) ;
+	rs = Char ( 30 ) ;
+
+	// --- Four separate result sets ------------------------------------------
+	// Deliberately NOT joined in SQL: Airport -> ReportRecipient -> Customer
+	// fans out (2 recipients x 3 EPOS = 6 rows) and both COUNTs would report 6.
+	// The web viewer joins these by AirportID in JS, which is exact.
+
+	rawA = ExecuteSQL (
+		"SELECT AirportID, Name, City, State, Active, ReportFrequency, SplitByEpos
+		 FROM Airport ORDER BY Name" ; fs ; rs ) ;
+
+	rawR = ExecuteSQL (
+		"SELECT AirportID, COUNT(*) FROM ReportRecipient
+		 WHERE Active = 'Y' GROUP BY AirportID" ; fs ; rs ) ;
+
+	rawE = ExecuteSQL (
+		"SELECT AirportID, COUNT(*) FROM Customer
+		 WHERE AirportID IS NOT NULL GROUP BY AirportID" ; fs ; rs ) ;
+
+	rawU = ExecuteSQL (
+		"SELECT AirportID, MAX(DateGenerated) FROM ReportRun
+		 GROUP BY AirportID" ; fs ; rs ) ;
+
+	// --- Strip the trailing row separator ExecuteSQL appends ----------------
+	tA = If ( Right ( rawA ; 1 ) = rs ; Left ( rawA ; Length ( rawA ) - 1 ) ; rawA ) ;
+	tR = If ( Right ( rawR ; 1 ) = rs ; Left ( rawR ; Length ( rawR ) - 1 ) ; rawR ) ;
+	tE = If ( Right ( rawE ; 1 ) = rs ; Left ( rawE ; Length ( rawE ) - 1 ) ; rawE ) ;
+	tU = If ( Right ( rawU ; 1 ) = rs ; Left ( rawU ; Length ( rawU ) - 1 ) ; rawU ) ;
+
+	// --- Escape for JSON string literals ------------------------------------
+	// Backslash MUST be escaped before quote, and this MUST happen before the
+	// separators are swapped for quote syntax below, or we would escape the
+	// quotes we are about to inject. CR/LF are stripped because ExecuteSQL
+	// leaks stray Char(13) into some text columns.
+	eA = Substitute ( tA ; ["\\";"\\\\"] ; ["\"";"\\\""] ; [Char(13);""] ; [Char(10);""] ) ;
+	eR = Substitute ( tR ; ["\\";"\\\\"] ; ["\"";"\\\""] ; [Char(13);""] ; [Char(10);""] ) ;
+	eE = Substitute ( tE ; ["\\";"\\\\"] ; ["\"";"\\\""] ; [Char(13);""] ; [Char(10);""] ) ;
+	eU = Substitute ( tU ; ["\\";"\\\\"] ; ["\"";"\\\""] ; [Char(13);""] ; [Char(10);""] ) ;
+
+	// --- Turn the delimited blobs into JSON arrays of arrays -----------------
+	// An empty result yields [[""]], which the page filters out.
+	jA = "[[\"" & Substitute ( eA ; [fs;"\",\""] ; [rs;"\"],[\""] ) & "\"]]" ;
+	jR = "[[\"" & Substitute ( eR ; [fs;"\",\""] ; [rs;"\"],[\""] ) & "\"]]" ;
+	jE = "[[\"" & Substitute ( eE ; [fs;"\",\""] ; [rs;"\"],[\""] ) & "\"]]" ;
+	jU = "[[\"" & Substitute ( eU ; [fs;"\",\""] ; [rs;"\"],[\""] ) & "\"]]" ;
+
+	// --- Default report period for the Cue Reports bar ---------------------
+	// The Dashboard's Report Period when one is set this session (globals), so a
+	// range picked there carries over. Otherwise the last seven days of
+	// reimbursement data, the same fallback the queue and the server script use.
+	maxBatch = ExecuteSQL ( "SELECT MAX(dBatchDate) FROM CCReimbursement" ; "" ; "" ) ;
+	mRaw = Left ( maxBatch ; 10 ) ;
+	// Never GetAsDate an ISO string: in a US-format file it reads 2026 as a month.
+	maxDate = If ( Middle ( mRaw ; 5 ; 1 ) = "-" ;
+		Date ( Middle ( mRaw ; 6 ; 2 ) ; Middle ( mRaw ; 9 ; 2 ) ; Left ( mRaw ; 4 ) ) ;
+		Get ( CurrentDate ) ) ;
+	hasDash = not IsEmpty ( TransactionFile::gStartDate ) and not IsEmpty ( TransactionFile::gEndDate ) ;
+	dStart = If ( hasDash ; TransactionFile::gStartDate ; maxDate - 6 ) ;
+	dEnd   = If ( hasDash ; TransactionFile::gEndDate   ; maxDate ) ;
+	isoStart = Year ( dStart ) & "-" & Right ( "0" & Month ( dStart ) ; 2 ) & "-" & Right ( "0" & Day ( dStart ) ; 2 ) ;
+	isoEnd   = Year ( dEnd )   & "-" & Right ( "0" & Month ( dEnd )   ; 2 ) & "-" & Right ( "0" & Day ( dEnd )   ; 2 ) ;
+
+	payload = "{\"airports\":" & jA
+		& ",\"recip\":" & jR
+		& ",\"epos\":"  & jE
+		& ",\"runs\":"  & jU
+		& ",\"period\":{\"start\":\"" & isoStart & "\",\"end\":\"" & isoEnd & "\"}}" ;
+
+	// --- The page itself, as deployed by ProofKit ---------------------------
+	html = ExecuteSQL (
+		"SELECT HTML FROM ProofKitApps WHERE AppName = ?" ; "" ; "" ; "AirportList" ) ;
+
+	merged = Substitute ( html ;
+		"/*DATA_JSON*/{\"airports\":[],\"recip\":[],\"epos\":[],\"runs\":[],\"period\":{}}/*END_DATA_JSON*/" ;
+		payload ) ;
+
+	// --- NO percent-encoding ------------------------------------------------
+	// Do not add any. The FileMaker web viewer does not percent-decode a
+	// data:text/html URL -- it hands the content straight to WebKit. Encoding
+	// "#" as %23 therefore lands literal "%23ffffff" in the CSS (invalid, so
+	// the page renders unstyled) and encoding newlines lands literal "%0A"
+	// text all over the page. Nothing is stripped or truncated here, so the
+	// document goes across raw. The existing calendar web viewer in this file
+	// does the same and has always worked.
+	dummy = ""
+
+] ;
+
+	"data:text/html," & merged
+
+)

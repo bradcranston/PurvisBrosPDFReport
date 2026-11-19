@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<fmxmlsnippet type="FMObjectList">
+  <Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>MBS - Register: licences the MBS plugin for this session from the Credentials table. Call it as the first step of anything that uses MBS. Registering twice is harmless, so there is no need to track whether it has already run. Returns empty on success, or the failure reason.</Text>
+  </Step>
+  <Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>Without this the plugin runs in demo mode, which stops working a short time after each FileMaker restart. That is what produced "MBS Plugin Demo mode ended" for the client while it kept working in short sessions here.</Text>
+  </Step>
+  <Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[ExecuteSQL (
+  "SELECT CredValue FROM Credentials
+   WHERE Service = ? AND CredKey = ? AND Active = 'Y'" ;
+  "" ; "" ;
+  "MBS" ; "LicenseeName"
+)]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$name</Name>
+  </Step>
+  <Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[ExecuteSQL (
+  "SELECT CredValue FROM Credentials
+   WHERE Service = ? AND CredKey = ? AND Active = 'Y'" ;
+  "" ; "" ;
+  "MBS" ; "Platform"
+)]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$platform</Name>
+  </Step>
+  <Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[ExecuteSQL (
+  "SELECT CredValue FROM Credentials
+   WHERE Service = ? AND CredKey = ? AND Active = 'Y'" ;
+  "" ; "" ;
+  "MBS" ; "Products"
+)]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$products</Name>
+  </Step>
+  <Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[ExecuteSQL (
+  "SELECT CredValue FROM Credentials
+   WHERE Service = ? AND CredKey = ? AND Active = 'Y'" ;
+  "" ; "" ;
+  "MBS" ; "Expiration"
+)]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$expiration</Name>
+  </Step>
+  <Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[ExecuteSQL (
+  "SELECT CredValue FROM Credentials
+   WHERE Service = ? AND CredKey = ? AND Active = 'Y'" ;
+  "" ; "" ;
+  "MBS" ; "Serial"
+)]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$serial</Name>
+  </Step>
+  <Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>Fail loudly with the missing key named, rather than letting MBS return a vague demo-mode message later.</Text>
+  </Step>
+  <Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[Case (
+  IsEmpty ( $name )       ; "Credentials row missing: MBS / LicenseeName" ;
+  IsEmpty ( $platform )   ; "Credentials row missing: MBS / Platform" ;
+  IsEmpty ( $products )   ; "Credentials row missing: MBS / Products" ;
+  IsEmpty ( $expiration ) ; "Credentials row missing: MBS / Expiration" ;
+  IsEmpty ( $serial )     ; "Credentials row missing: MBS / Serial" ;
+  $name = "?" or $serial = "?" ; "Could not read the Credentials table. Does it exist and is it accessible to this account?" ;
+  ""
+)]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$missing</Name>
+  </Step>
+  <Step enable="True" id="68" name="If">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Calculation><![CDATA[not IsEmpty ( $missing )]]></Calculation>
+  </Step>
+  <Step enable="True" id="103" name="Exit Script">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[$missing]]></Calculation>
+  </Step>
+  <Step enable="True" id="70" name="End If">
+    <DisableStepCollapsed state="False"/>
+  </Step>
+  <Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>Argument order and types confirmed against the working registration already inline in Step 1 / Step 3: name, platform, products, expiration, serial. Expiration is passed as a NUMBER there, not a string, so GetAsNumber is applied here.</Text>
+  </Step>
+  <Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[MBS ( "Register" ; $name ; $platform ; $products ; GetAsNumber ( $expiration ) ; $serial )]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$result</Name>
+  </Step>
+  <Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[If ( $result = "OK" ; "" ; "MBS registration failed: " & $result )]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$$mbsRegisterError</Name>
+  </Step>
+  <Step enable="True" id="103" name="Exit Script">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[$$mbsRegisterError]]></Calculation>
+  </Step>
+</fmxmlsnippet>

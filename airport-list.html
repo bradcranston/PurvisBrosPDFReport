@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Airport Report Manager</title>
+<style>
+  :root{
+    --white:#ffffff;
+    --slate50:#f8fafc;  --slate100:#f1f5f9; --slate200:#e2e8f0; --slate300:#cbd5e1;
+    --slate400:#94a3b8; --slate500:#64748b; --slate600:#475569; --slate700:#334155;
+    --slate900:#0f172a;
+    --indigo50:#eef2ff; --indigo100:#e0e7ff; --indigo500:#6366f1; --indigo600:#4f46e5;
+    --blue50:#eff6ff;   --blue700:#1d4ed8;
+    --violet50:#f5f3ff; --violet700:#6d28d9;
+    --teal50:#f0fdfa;   --teal700:#0f766e;
+    --amber50:#fffbeb;  --amber700:#b45309;
+    --rose50:#fff1f2;   --rose700:#be123c;
+    --green50:#f0fdf4;  --green700:#15803d;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    margin:0;
+    font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    font-size:13px;
+    color:var(--slate900);
+    background:var(--slate50);
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{display:flex;flex-direction:column;height:100%;}
+
+  /* ---------- header ---------- */
+  header{
+    padding:16px 20px 0;
+    background:var(--white);
+    border-bottom:1px solid var(--slate200);
+    flex:0 0 auto;
+  }
+  .titlerow{display:flex;align-items:baseline;justify-content:space-between;gap:16px;}
+  h1{margin:0;font-size:17px;font-weight:600;letter-spacing:-0.01em;}
+  .sub{color:var(--slate500);font-size:12px;margin-top:2px;}
+
+  .stats{display:flex;gap:8px;margin:14px 0 12px;flex-wrap:wrap;}
+  .stat{
+    background:var(--slate50);border:1px solid var(--slate200);border-radius:8px;
+    padding:7px 12px;min-width:84px;
+  }
+  .stat .n{font-size:17px;font-weight:600;line-height:1.1;}
+  .stat .l{font-size:10px;text-transform:uppercase;letter-spacing:.04em;color:var(--slate500);margin-top:2px;}
+  .stat.warn .n{color:var(--rose700);}
+  .stat.sel .n{color:var(--indigo600);}
+
+  /* ---------- controls ---------- */
+  .controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding-bottom:12px;}
+  .search{position:relative;flex:0 0 260px;}
+  .search input{
+    width:100%;padding:7px 10px 7px 30px;font:inherit;font-size:13px;
+    border:1px solid var(--slate200);border-radius:7px;background:var(--white);color:var(--slate900);
+    outline:none;
+  }
+  .search input:focus{border-color:var(--indigo500);box-shadow:0 0 0 3px rgba(99,102,241,.15);}
+  .search svg{position:absolute;left:9px;top:50%;transform:translateY(-50%);color:var(--slate400);}
+
+  .chips{display:flex;gap:6px;flex-wrap:wrap;}
+  .chip{
+    border:1px solid var(--slate200);background:var(--white);color:var(--slate600);
+    border-radius:999px;padding:5px 11px;font-size:12px;cursor:pointer;
+    display:inline-flex;align-items:center;gap:6px;user-select:none;white-space:nowrap;
+  }
+  .chip:hover{border-color:var(--slate300);background:var(--slate50);}
+  .chip.on{background:var(--indigo50);border-color:var(--indigo500);color:var(--indigo600);font-weight:500;}
+  .chip .c{font-size:11px;color:var(--slate400);}
+  .chip.on .c{color:var(--indigo600);}
+
+  .spacer{flex:1;}
+  .toggle{display:inline-flex;align-items:center;gap:7px;font-size:12px;color:var(--slate600);cursor:pointer;user-select:none;white-space:nowrap;}
+  .toggle input{accent-color:var(--indigo600);width:14px;height:14px;cursor:pointer;}
+  .linkbtn{background:none;border:none;color:var(--indigo600);font:inherit;font-size:12px;cursor:pointer;padding:0;}
+  .linkbtn:hover{text-decoration:underline;}
+
+  /* ---------- table ---------- */
+  .tablewrap{flex:1 1 auto;overflow:auto;padding:0 20px;}
+  table{width:100%;border-collapse:separate;border-spacing:0;}
+  thead th{
+    position:sticky;top:0;z-index:2;background:var(--slate50);
+    text-align:left;font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;
+    color:var(--slate500);padding:9px 10px;border-bottom:1px solid var(--slate200);white-space:nowrap;
+  }
+  thead th.sortable{cursor:pointer;user-select:none;}
+  thead th.sortable:hover{color:var(--slate700);}
+  th .arrow{opacity:.35;margin-left:3px;}
+  th.act .arrow{opacity:1;color:var(--indigo600);}
+  tbody td{padding:8px 10px;border-bottom:1px solid var(--slate100);vertical-align:middle;}
+  tbody tr:hover{background:var(--slate50);}
+  tbody tr.on{background:var(--indigo50);}
+  tbody tr.on:hover{background:var(--indigo100);}
+  .cbcell{width:34px;}
+  input[type=checkbox]{accent-color:var(--indigo600);width:14px;height:14px;cursor:pointer;}
+  .nm{font-weight:500;}
+  .loc{color:var(--slate500);font-size:11.5px;margin-top:1px;}
+  .num{text-align:right;font-variant-numeric:tabular-nums;width:74px;}
+  .muted{color:var(--slate400);}
+
+  .badge{
+    display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:500;white-space:nowrap;
+  }
+  .b-weekly{background:var(--blue50);color:var(--blue700);}
+  .b-twice{background:var(--violet50);color:var(--violet700);}
+  .b-monthly{background:var(--teal50);color:var(--teal700);}
+  .b-daily{background:var(--amber50);color:var(--amber700);}
+  .b-manual{background:var(--slate100);color:var(--slate600);}
+  .b-none{background:var(--slate100);color:var(--slate400);}
+  .pill-off{background:var(--rose50);color:var(--rose700);}
+  .warnicon{color:var(--rose700);font-size:11px;margin-left:6px;white-space:nowrap;}
+
+  .empty{padding:44px 20px;text-align:center;color:var(--slate400);}
+
+  /* ---------- action bar ---------- */
+  .actionbar{
+    flex:0 0 auto;display:flex;align-items:center;gap:12px;
+    padding:12px 20px;background:var(--white);border-top:1px solid var(--slate200);
+  }
+  .actionbar .n{font-size:13px;color:var(--slate600);}
+  .actionbar .n b{color:var(--slate900);}
+  .btn{
+    padding:8px 15px;border-radius:7px;font:inherit;font-size:13px;font-weight:500;
+    cursor:pointer;border:1px solid transparent;
+  }
+  .btn-primary{background:var(--indigo600);color:#fff;}
+  .btn-primary:hover:not(:disabled){background:var(--indigo500);}
+  .btn-primary:disabled{background:var(--slate200);color:var(--slate400);cursor:not-allowed;}
+  .btn-ghost{background:var(--white);border-color:var(--slate200);color:var(--slate600);}
+  .btn-ghost:hover{background:var(--slate50);}
+  .toast{
+    font-size:12px;padding:6px 11px;border-radius:6px;
+    background:var(--green50);color:var(--green700);border:1px solid #bbf7d0;
+  }
+  .toast.err{background:var(--rose50);color:var(--rose700);border-color:#fecdd3;}
+  .period{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--slate500);}
+  .period input{
+    font:inherit;font-size:12.5px;padding:6px 8px;border:1px solid var(--slate200);
+    border-radius:6px;background:var(--white);color:var(--slate900);
+  }
+  .period input:focus{outline:none;border-color:var(--indigo500);box-shadow:0 0 0 3px rgba(99,102,241,.15);}
+  .splitcell{text-align:center;white-space:nowrap;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="titlerow">
+      <div>
+        <h1>Airport Report Manager</h1>
+        <div class="sub">Select airports and cue them for report generation.</div>
+      </div>
+    </div>
+
+    <div class="stats" id="stats"></div>
+
+    <div class="controls">
+      <div class="search">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+          <circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path>
+        </svg>
+        <input id="q" type="text" placeholder="Search name, city, state…" autocomplete="off">
+      </div>
+      <div class="chips" id="chips"></div>
+      <div class="spacer"></div>
+      <label class="toggle"><input type="checkbox" id="inactive"> Show inactive</label>
+      <label class="toggle"><input type="checkbox" id="norecip"> Only missing recipients</label>
+    </div>
+  </header>
+
+  <div class="tablewrap">
+    <table>
+      <thead>
+        <tr>
+          <th class="cbcell"><input type="checkbox" id="all" title="Select all shown"></th>
+          <th class="sortable" data-k="Name">Airport</th>
+          <th class="sortable" data-k="ReportFrequency">Frequency</th>
+          <th class="sortable" data-k="Active">Status</th>
+          <th class="sortable num" data-k="recipients">Recipients</th>
+          <th class="sortable num" data-k="epos">EPOS</th>
+          <th class="splitcell" title="Cue one report per EPOS for this account">Split by EPOS</th>
+          <th class="sortable" data-k="lastRun">Last Report</th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="empty" id="empty" style="display:none">No airports match these filters.</div>
+  </div>
+
+  <div class="actionbar">
+    <span class="n" id="selcount">No airports selected</span>
+    <button class="btn btn-ghost" id="clear">Clear</button>
+    <div class="spacer"></div>
+    <span id="toast"></span>
+    <!-- The period is chosen once here and stamped on every run this cues, so the
+         queue arrives with the right dates instead of each run needing its own. -->
+    <div class="period">
+      <span>Report period</span>
+      <input type="date" id="ps">
+      <span>to</span>
+      <input type="date" id="pe">
+    </div>
+    <button class="btn btn-primary" id="cue" disabled>Cue Reports</button>
+  </div>
+
+</div>
+
+<script>
+// Injected by the FileMaker web viewer calculation.
+//
+// Four separate result sets rather than one pre-joined one: joining
+// Airport -> ReportRecipient -> Customer in SQL fans out (2 recipients x 3 EPOS
+// = 6 rows, and both COUNTs then report 6). Joining here by id is exact.
+// Every value arrives as a string; that is fine, we coerce below.
+var RAW = /*DATA_JSON*/{"airports":[],"recip":[],"epos":[],"runs":[],"period":{}}/*END_DATA_JSON*/;
+
+var FREQ_ORDER = ["Daily","Weekly","Twice Monthly","Monthly","Manual - Other","Do Not Send"];
+var BADGE = {
+  "Weekly":"b-weekly", "Twice Monthly":"b-twice", "Monthly":"b-monthly",
+  "Daily":"b-daily", "Manual - Other":"b-manual", "Do Not Send":"b-none"
+};
+// Frequencies that actually produce a report.
+function sendable(f){ return f && f !== "Do Not Send"; }
+
+// ExecuteSQL on an empty result yields a single blank cell; drop those.
+function clean(rows){
+  return (rows || []).filter(function(r){
+    return r && r.length && String(r[0]).trim() !== "";
+  });
+}
+function toMap(rows){
+  var m = {};
+  clean(rows).forEach(function(r){ m[String(r[0]).trim()] = r[1]; });
+  return m;
+}
+
+var recipMap = toMap(RAW.recip);
+var eposMap  = toMap(RAW.epos);
+var runMap   = toMap(RAW.runs);
+
+var data = clean(RAW.airports).map(function(r){
+  var id = String(r[0]).trim();
+  return {
+    id: id,
+    Name: r[1] || "",
+    City: r[2] || "",
+    State: r[3] || "",
+    Active: String(r[4] || "").trim().toUpperCase() === "Y",
+    ReportFrequency: String(r[5] || "").trim(),
+    recipients: +recipMap[id] || 0,
+    epos: +eposMap[id] || 0,
+    lastRun: (runMap[id] || "").trim(),
+    split: String(r[6] || "").trim().toUpperCase() === "Y"
+  };
+});
+
+var state = {
+  q: "",
+  freqs: new Set(),          // empty = no frequency filter
+  showInactive: false,
+  onlyNoRecip: false,
+  sort: { k: "Name", dir: 1 },
+  sel: new Set()
+};
+
+var $ = function(id){ return document.getElementById(id); };
+function esc(s){
+  return String(s).replace(/[&<>"']/g, function(c){
+    return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
+  });
+}
+
+function filtered(){
+  var q = state.q.trim().toLowerCase();
+  return data.filter(function(r){
+    if (!state.showInactive && !r.Active) return false;
+    if (state.freqs.size && !state.freqs.has(r.ReportFrequency)) return false;
+    if (state.onlyNoRecip && !(sendable(r.ReportFrequency) && r.recipients === 0)) return false;
+    if (q){
+      var hay = (r.Name + " " + r.City + " " + r.State).toLowerCase();
+      if (hay.indexOf(q) === -1) return false;
+    }
+    return true;
+  }).sort(function(a,b){
+    var k = state.sort.k, d = state.sort.dir, x = a[k], y = b[k];
+    if (k === "ReportFrequency"){ x = FREQ_ORDER.indexOf(x); y = FREQ_ORDER.indexOf(y); }
+    if (k === "Active"){ x = x ? 1 : 0; y = y ? 1 : 0; }
+    if (typeof x === "string"){ x = x.toLowerCase(); y = String(y).toLowerCase(); }
+    if (x < y) return -1 * d;
+    if (x > y) return 1 * d;
+    return a.Name.localeCompare(b.Name);
+  });
+}
+
+function renderStats(){
+  var total = data.length;
+  var send  = data.filter(function(r){ return r.Active && sendable(r.ReportFrequency); }).length;
+  var miss  = data.filter(function(r){ return r.Active && sendable(r.ReportFrequency) && r.recipients === 0; }).length;
+  var html = ""
+    + tile(total, "Airports")
+    + tile(send,  "Sendable")
+    + tile(state.sel.size, "Selected", "sel")
+    + (miss ? tile(miss, "No recipients", "warn") : "");
+  $("stats").innerHTML = html;
+}
+function tile(n, l, cls){
+  return '<div class="stat ' + (cls || "") + '"><div class="n">' + n + '</div><div class="l">' + l + '</div></div>';
+}
+
+function renderChips(){
+  var counts = {};
+  data.forEach(function(r){
+    if (!state.showInactive && !r.Active) return;
+    counts[r.ReportFrequency] = (counts[r.ReportFrequency] || 0) + 1;
+  });
+  $("chips").innerHTML = FREQ_ORDER.filter(function(f){ return counts[f]; }).map(function(f){
+    var on = state.freqs.has(f);
+    return '<span class="chip' + (on ? " on" : "") + '" data-f="' + esc(f) + '">'
+         + esc(f) + '<span class="c">' + counts[f] + '</span></span>';
+  }).join("");
+}
+
+function renderRows(){
+  var rows = filtered();
+  var tb = $("rows");
+  tb.innerHTML = rows.map(function(r){
+    var on = state.sel.has(r.id);
+    var warn = (sendable(r.ReportFrequency) && r.recipients === 0)
+      ? '<span class="warnicon">⚠ no recipients</span>' : '';
+    return '<tr class="' + (on ? "on" : "") + '" data-id="' + r.id + '">'
+      + '<td class="cbcell"><input type="checkbox" ' + (on ? "checked" : "") + '></td>'
+      + '<td><div class="nm">' + esc(r.Name) + warn + '</div>'
+      +     '<div class="loc">' + esc(r.City) + (r.State ? ", " + esc(r.State) : "") + '</div></td>'
+      + '<td><span class="badge ' + (BADGE[r.ReportFrequency] || "b-none") + '">'
+      +     esc(r.ReportFrequency || "—") + '</span></td>'
+      + '<td>' + (r.Active ? '<span class="badge b-monthly">Active</span>'
+                           : '<span class="badge pill-off">Inactive</span>') + '</td>'
+      + '<td class="num' + (r.recipients ? "" : " muted") + '">' + r.recipients + '</td>'
+      + '<td class="num' + (r.epos ? "" : " muted") + '">' + r.epos + '</td>'
+      + '<td class="splitcell">' + (r.epos > 1
+          ? '<input type="checkbox" class="splitcb" title="Cue one report per EPOS"' + (r.split ? " checked" : "") + '>'
+          : '') + '</td>'
+      + '<td class="' + (r.lastRun ? "" : "muted") + '">' + esc(r.lastRun || "—") + '</td>'
+      + '</tr>';
+  }).join("");
+
+  $("empty").style.display = rows.length ? "none" : "block";
+
+  var shown = rows.map(function(r){ return r.id; });
+  var allOn = shown.length > 0 && shown.every(function(id){ return state.sel.has(id); });
+  $("all").checked = allOn;
+  $("all").indeterminate = !allOn && shown.some(function(id){ return state.sel.has(id); });
+
+  document.querySelectorAll("thead th.sortable").forEach(function(th){
+    var act = th.dataset.k === state.sort.k;
+    th.classList.toggle("act", act);
+    var base = th.textContent.replace(/[↑↓]\s*$/, "").trim();
+    th.innerHTML = base + (act ? ' <span class="arrow">' + (state.sort.dir > 0 ? "↑" : "↓") + '</span>' : '');
+  });
+}
+
+function renderSel(){
+  var n = state.sel.size;
+  $("selcount").innerHTML = n
+    ? '<b>' + n + '</b> airport' + (n === 1 ? "" : "s") + ' selected'
+    : 'No airports selected';
+  $("cue").disabled = n === 0;
+}
+
+function render(){ renderStats(); renderChips(); renderRows(); renderSel(); }
+
+// Default period: the Dashboard's Report Period when one has been picked this
+// session, otherwise the last seven days of reimbursement data. The calc works
+// that out and hands over ISO strings.
+$("ps").value = (RAW.period && RAW.period.start) || "";
+$("pe").value = (RAW.period && RAW.period.end)   || "";
+
+/* ---------------- events ---------------- */
+$("q").addEventListener("input", function(e){ state.q = e.target.value; render(); });
+
+$("chips").addEventListener("click", function(e){
+  var c = e.target.closest(".chip"); if (!c) return;
+  var f = c.dataset.f;
+  if (state.freqs.has(f)) state.freqs.delete(f); else state.freqs.add(f);
+  render();
+});
+
+$("inactive").addEventListener("change", function(e){ state.showInactive = e.target.checked; render(); });
+$("norecip").addEventListener("change", function(e){ state.onlyNoRecip = e.target.checked; render(); });
+
+$("rows").addEventListener("click", function(e){
+  var tr = e.target.closest("tr"); if (!tr) return;
+  var id = tr.dataset.id;
+  // The split mark saves straight away and must not also select the row. It runs
+  // on the server so the viewer does not reload and lose the selection and filters.
+  if (e.target.classList.contains("splitcb")){
+    var a = data.filter(function(r){ return r.id === id; })[0];
+    if (a) a.split = e.target.checked;
+    if (window.FileMaker && window.FileMaker.PerformScript){
+      window.FileMaker.PerformScript("Airport - Set Split EPOS",
+        JSON.stringify({ airportID: id, split: e.target.checked ? 1 : 0 }));
+    }
+    return;
+  }
+  if (e.target.closest(".splitcell")) return;
+  if (state.sel.has(id)) state.sel.delete(id); else state.sel.add(id);
+  render();
+});
+
+$("all").addEventListener("change", function(e){
+  var shown = filtered().map(function(r){ return r.id; });
+  if (e.target.checked) shown.forEach(function(id){ state.sel.add(id); });
+  else shown.forEach(function(id){ state.sel.delete(id); });
+  render();
+});
+
+document.querySelectorAll("thead th.sortable").forEach(function(th){
+  th.addEventListener("click", function(){
+    var k = th.dataset.k;
+    if (state.sort.k === k) state.sort.dir *= -1;
+    else state.sort = { k: k, dir: 1 };
+    render();
+  });
+});
+
+$("clear").addEventListener("click", function(){ state.sel.clear(); render(); });
+
+function toast(msg, isErr){
+  var t = $("toast");
+  t.className = "toast" + (isErr ? " err" : "");
+  t.textContent = msg;
+  setTimeout(function(){ t.textContent = ""; t.className = ""; }, 4000);
+}
+
+$("cue").addEventListener("click", function(){
+  var ids = Array.from(state.sel);
+  if (!ids.length) return;
+
+  var start = $("ps").value, end = $("pe").value;
+  if (!start || !end){ toast("Pick a report period first", true); return; }
+  // ISO dates sort correctly as text.
+  if (start > end){ var t = start; start = end; end = t; $("ps").value = start; $("pe").value = end; }
+
+  // Warn before cueing anything that cannot actually be delivered.
+  var noRecip = data.filter(function(r){ return state.sel.has(r.id) && r.recipients === 0; });
+  if (noRecip.length){
+    var ok = confirm(noRecip.length + " of the selected airports have no active recipients.\n\n"
+      + noRecip.slice(0, 6).map(function(r){ return "• " + r.Name; }).join("\n")
+      + (noRecip.length > 6 ? "\n…and " + (noRecip.length - 6) + " more" : "")
+      + "\n\nCue them anyway?");
+    if (!ok) return;
+  }
+
+  var payload = JSON.stringify({ airportIDs: ids, start: start, end: end });
+  if (window.FileMaker && window.FileMaker.PerformScript){
+    window.FileMaker.PerformScript("Airport - Cue Reports", payload);
+  } else {
+    toast("Preview mode — would cue " + ids.length);
+    console.log("Airport - Cue Reports", payload);
+  }
+});
+
+// Called back from FileMaker once staging finishes.
+window.cueDone = function(json){
+  var res = {};
+  try { res = JSON.parse(json); } catch(e){}
+  if (res.error){ toast(res.error, true); return; }
+  state.sel.clear();
+  render();
+  toast("Staged " + (res.staged != null ? res.staged : "") + " report" + (res.staged === 1 ? "" : "s"));
+};
+
+render();
+</script>
+</body>
+</html>

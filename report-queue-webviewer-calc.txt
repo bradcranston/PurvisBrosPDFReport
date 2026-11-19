@@ -1,0 +1,238 @@
+Let ( [
+
+	fs = Char ( 31 ) ;
+	rs = Char ( 30 ) ;
+
+	// ---------------------------------------------------------------- runs --
+	runsRaw = ExecuteSQL (
+		"SELECT RunRecordID, AirportID, DateGenerated, Status, PDFPath, PeriodStart, PeriodEnd, EposFilter, EmailSentAt, EmailResult
+		 FROM ReportRun ORDER BY DateGenerated DESC, RunRecordID DESC" ; fs ; rs ) ;
+
+	airRaw = ExecuteSQL (
+		"SELECT AirportID, Name FROM Airport" ; fs ; rs ) ;
+
+	recipRaw = ExecuteSQL (
+		"SELECT AirportID, COUNT(*) FROM ReportRecipient
+		 WHERE Active = 'Y' GROUP BY AirportID" ; fs ; rs ) ;
+
+	// ------------------------------------------------------ selected run ----
+	selID = ReportRun::gSelectedRunID ;
+
+	// Guarded: on first open gSelectedRunID is empty, and feeding an empty
+	// parameter into a numeric comparison makes ExecuteSQL return "?", which
+	// would poison everything downstream.
+	selAirport = If ( IsEmpty ( selID ) ; "" ; ExecuteSQL (
+		"SELECT AirportID FROM ReportRun WHERE RunRecordID = ?" ; "" ; "" ; selID ) ) ;
+	selAirport = If ( selAirport = "?" ; "" ; selAirport ) ;
+
+	// The airport's EPOS numbers. EffectiveEpos is a calculation but queries
+	// fine, and it already strips the trailing "A" from the raw EPOS values.
+	eposCR = If ( IsEmpty ( selAirport ) ; "" ; ExecuteSQL (
+		"SELECT EffectiveEpos FROM Customer WHERE AirportID = ?" ; "" ; Char(13) ; selAirport ) ) ;
+	eposCR = If ( eposCR = "?" ; "" ; eposCR ) ;
+	eposCR = Substitute ( eposCR ; [Char(10);""] ) ;
+	eposCR = If ( Right ( eposCR ; 1 ) = Char(13) ; Left ( eposCR ; Length ( eposCR ) - 1 ) ; eposCR ) ;
+
+	// A run can be limited to any subset of the airport's EPOS. EposFilter is
+	// stored comma-separated (a return would corrupt the JSON payload, the PDF
+	// filename and the email subject it also feeds), so the commas become
+	// returns here -- FilterValues compares return-delimited lists, and a value
+	// of "678,686" matches nothing, which silently empties the whole preview.
+	// This mirrors Report - Generate PDF (Server) lines 34-36 exactly; the two
+	// must stay in step or the preview and the PDF disagree.
+	selEposRaw = If ( IsEmpty ( selID ) ; "" ; ExecuteSQL (
+		"SELECT EposFilter FROM ReportRun WHERE RunRecordID = ?" ; "" ; "" ; selID ) ) ;
+	selEpos = Substitute ( Trim ( If ( selEposRaw = "?" ; "" ; selEposRaw ) ) ;
+		[Char(13);""] ; [Char(10);""] ; [" ";""] ; [",";Char(13)] ) ;
+	// Keep the returns FilterValues produces -- stripping them all would mash
+	// two EPOS into one 20-digit number that matches nothing.
+	eposCR = If ( IsEmpty ( selEpos ) ; eposCR ;
+		Let ( [ f = Substitute ( FilterValues ( eposCR ; selEpos ) ; Char(10) ; "" ) ] ;
+			If ( Right ( f ; 1 ) = Char(13) ; Left ( f ; Length ( f ) - 1 ) ; f ) ) ) ;
+
+	// Build the IN list: '111','222'
+	eposIn = If ( IsEmpty ( eposCR ) ; "''" ;
+		"'" & Substitute ( eposCR ; Char(13) ; "','" ) & "'" ) ;
+
+	// ------------------------------------------------------------- period ---
+	// Prefer the period stored on the staged run. Fall back to the last seven
+	// days of available reimbursement data so runs staged before PeriodStart /
+	// PeriodEnd existed can still be previewed.
+	runStart = If ( IsEmpty ( selID ) ; "" ; ExecuteSQL ( "SELECT PeriodStart FROM ReportRun WHERE RunRecordID = ?" ; "" ; "" ; selID ) ) ;
+	runEnd   = If ( IsEmpty ( selID ) ; "" ; ExecuteSQL ( "SELECT PeriodEnd   FROM ReportRun WHERE RunRecordID = ?" ; "" ; "" ; selID ) ) ;
+	runStart = If ( runStart = "?" ; "" ; runStart ) ;
+	runEnd   = If ( runEnd   = "?" ; "" ; runEnd ) ;
+
+	maxBatch = ExecuteSQL ( "SELECT MAX(dBatchDate) FROM CCReimbursement" ; "" ; "" ) ;
+
+	// Parse dates WITHOUT GetAsDate on an ISO string. GetAsDate honours the
+	// file's date format, so in a US-format file GetAsDate("2026-06-30") reads
+	// 2026 as the month and errors -- and one error propagates through the
+	// whole Let, leaving the web viewer blank. ExecuteSQL may hand back either
+	// "2026-06-30..." or the file's native format, so handle both.
+	mRaw = Left ( maxBatch ; 10 ) ;
+	maxDate = If ( Middle ( mRaw ; 5 ; 1 ) = "-" ;
+		Date ( Middle ( mRaw ; 6 ; 2 ) ; Middle ( mRaw ; 9 ; 2 ) ; Left ( mRaw ; 4 ) ) ;
+		GetAsDate ( maxBatch ) ) ;
+	maxDate = If ( IsEmpty ( maxDate ) or maxDate = "?" ; Get ( CurrentDate ) ; maxDate ) ;
+
+	sRaw = Left ( runStart ; 10 ) ;
+	eRaw = Left ( runEnd   ; 10 ) ;
+	hasRunPeriod = not IsEmpty ( runStart ) and not IsEmpty ( runEnd ) ;
+
+	pStart = If ( not hasRunPeriod ; maxDate - 6 ;
+		If ( Middle ( sRaw ; 5 ; 1 ) = "-" ;
+			Date ( Middle ( sRaw ; 6 ; 2 ) ; Middle ( sRaw ; 9 ; 2 ) ; Left ( sRaw ; 4 ) ) ;
+			GetAsDate ( runStart ) ) ) ;
+
+	pEnd = If ( not hasRunPeriod ; maxDate ;
+		If ( Middle ( eRaw ; 5 ; 1 ) = "-" ;
+			Date ( Middle ( eRaw ; 6 ; 2 ) ; Middle ( eRaw ; 9 ; 2 ) ; Left ( eRaw ; 4 ) ) ;
+			GetAsDate ( runEnd ) ) ) ;
+
+	// ISO strings for the date inputs in the page
+	isoStart = Year ( pStart ) & "-" & Right ( "0" & Month ( pStart ) ; 2 ) & "-" & Right ( "0" & Day ( pStart ) ; 2 ) ;
+	isoEnd   = Year ( pEnd )   & "-" & Right ( "0" & Month ( pEnd )   ; 2 ) & "-" & Right ( "0" & Day ( pEnd )   ; 2 ) ;
+
+	// -------------------------------------------------- source rows ---------
+	// Deliberately NOT date-filtered. The page filters by period in JS, so changing
+	// the dates re-renders instantly instead of forcing the data: URL to rebuild.
+	reimbRaw = If ( IsEmpty ( selID ) ; "" ; ExecuteSQL (
+		"SELECT cRefdocNo, cBatchNo, cEpos, dBatchDate, nCardType, cSaleCount, cGross, cProcFee, cNet, transId
+		 FROM CCReimbursement
+		 WHERE cEpos IN (" & eposIn & ")" ; fs ; rs ) ) ;
+
+	// The real invoice date per invoice, from CCReimbursementPull::dPostDate.
+	// DISTINCT because the table holds 251 rows across only 207 invoices; the
+	// extras are duplicates, and no invoice carries two different dPostDates.
+	// Sent whole rather than filtered or joined: joining it onto reimbRaw on
+	// cRefdocNo would fan those duplicate rows out, and the page needs the full
+	// map anyway so that dragging the date inputs re-filters without rebuilding
+	// the data: URL. 207 short rows is a few KB.
+	// No longer guarded by selID: the queue list needs the invoice dates too, to
+	// put a net total on every run without one being selected.
+	invDateRaw = ExecuteSQL (
+		"SELECT DISTINCT cRefdocNo, dPostDate FROM CCReimbursementPull" ; fs ; rs ) ;
+
+	// ------------------------------------------- per-run totals for the list ---
+	// One summed row per EPOS + invoice, for the airports that appear in the queue,
+	// so the page can show each run's net next to its name and total the queue.
+	// The page applies each run's own period, using invoice dates as the preview
+	// does. Limited to invoices posted in the last 75 days to keep the data: URL
+	// small (about 2,200 rows / 88 KB for four months); the page shows "-"
+	// rather than a wrong number for a period that starts before totalsFrom.
+	totalsFrom = Get ( CurrentDate ) - 75 ;
+	totalsFromISO = Year ( totalsFrom ) & "-" & Right ( "0" & Month ( totalsFrom ) ; 2 ) & "-" & Right ( "0" & Day ( totalsFrom ) ; 2 ) ;
+	totRaw = ExecuteSQL (
+		"SELECT r.cEpos, r.cRefdocNo, SUM(r.cNet), SUM(r.cSaleCount)
+		 FROM CCReimbursement r
+		 WHERE r.cEpos IN ( SELECT EffectiveEpos FROM Customer
+		                    WHERE AirportID IN ( SELECT AirportID FROM ReportRun ) )
+		   AND r.cRefdocNo IN ( SELECT cRefdocNo FROM CCReimbursementPull WHERE dPostDate >= ? )
+		 GROUP BY r.cEpos, r.cRefdocNo" ; fs ; rs ; totalsFromISO ) ;
+
+	airEposRaw = ExecuteSQL (
+		"SELECT AirportID, EffectiveEpos FROM Customer WHERE AirportID IS NOT NULL" ; fs ; rs ) ;
+
+	// No date filter on Transaction: "Trans Date" is text, so it cannot be
+	// compared as a date in SQL. The matcher windows by batch date anyway --
+	// this mirrors what the working Build CCReimbursement Report script does.
+	txnRaw = If ( IsEmpty ( selID ) ; "" ; ExecuteSQL (
+		"SELECT \"Trans Date\", \"Batch Nbr\", \"Epos Nbr\", \"Invoice Nbr\", \"Card Type\", \"Trans Id\",
+		        \"Aviation Tail\", \"Product\", \"Trans Amt\", \"Charges _ Fees\", \"Customer Net\", \"Gallons\"
+		 FROM \"Transaction\" WHERE \"Epos Nbr\" IN (" & eposIn & ")" ; fs ; rs ) ) ;
+
+	// Live rather than RecipientsSnapshot, because that is who the send script uses.
+	recipCR = If ( IsEmpty ( selAirport ) ; "" ; ExecuteSQL (
+		"SELECT Email FROM ReportRecipient WHERE AirportID = ? AND Active = 'Y' ORDER BY Email" ; "" ; Char(13) ; selAirport ) ) ;
+	recipCR = If ( recipCR = "?" ; "" ; recipCR ) ;
+
+	// ------------------------------------------------ blob -> JSON arrays ---
+	jRuns  = Let ( [ t = If ( Right ( runsRaw  ; 1 ) = rs ; Left ( runsRaw  ; Length ( runsRaw  ) - 1 ) ; runsRaw  ) ;
+	                 e = Substitute ( t ; ["\\";"\\\\"] ; ["\"";"\\\""] ; [Char(13);""] ; [Char(10);""] ) ] ;
+	                 "[[\"" & Substitute ( e ; [fs;"\",\""] ; [rs;"\"],[\""] ) & "\"]]" ) ;
+	jAir   = Let ( [ t = If ( Right ( airRaw   ; 1 ) = rs ; Left ( airRaw   ; Length ( airRaw   ) - 1 ) ; airRaw   ) ;
+	                 e = Substitute ( t ; ["\\";"\\\\"] ; ["\"";"\\\""] ; [Char(13);""] ; [Char(10);""] ) ] ;
+	                 "[[\"" & Substitute ( e ; [fs;"\",\""] ; [rs;"\"],[\""] ) & "\"]]" ) ;
+	jRecip = Let ( [ t = If ( Right ( recipRaw ; 1 ) = rs ; Left ( recipRaw ; Length ( recipRaw ) - 1 ) ; recipRaw ) ;
+	                 e = Substitute ( t ; ["\\";"\\\\"] ; ["\"";"\\\""] ; [Char(13);""] ; [Char(10);""] ) ] ;
+	                 "[[\"" & Substitute ( e ; [fs;"\",\""] ; [rs;"\"],[\""] ) & "\"]]" ) ;
+	jReimb = Let ( [ t = If ( Right ( reimbRaw ; 1 ) = rs ; Left ( reimbRaw ; Length ( reimbRaw ) - 1 ) ; reimbRaw ) ;
+	                 e = Substitute ( t ; ["\\";"\\\\"] ; ["\"";"\\\""] ; [Char(13);""] ; [Char(10);""] ) ] ;
+	                 "[[\"" & Substitute ( e ; [fs;"\",\""] ; [rs;"\"],[\""] ) & "\"]]" ) ;
+	jTxn   = Let ( [ t = If ( Right ( txnRaw   ; 1 ) = rs ; Left ( txnRaw   ; Length ( txnRaw   ) - 1 ) ; txnRaw   ) ;
+	                 e = Substitute ( t ; ["\\";"\\\\"] ; ["\"";"\\\""] ; [Char(13);""] ; [Char(10);""] ) ] ;
+	                 "[[\"" & Substitute ( e ; [fs;"\",\""] ; [rs;"\"],[\""] ) & "\"]]" ) ;
+	jInvDt = Let ( [ t = If ( Right ( invDateRaw ; 1 ) = rs ; Left ( invDateRaw ; Length ( invDateRaw ) - 1 ) ; invDateRaw ) ;
+	                 e = Substitute ( t ; ["\\";"\\\\"] ; ["\"";"\\\""] ; [Char(13);""] ; [Char(10);""] ) ] ;
+	                 If ( IsEmpty ( t ) ; "[]" ;
+	                   "[[\"" & Substitute ( e ; [fs;"\",\""] ; [rs;"\"],[\""] ) & "\"]]" ) ) ;
+
+	jTot = Let ( [ t = If ( Right ( totRaw ; 1 ) = rs ; Left ( totRaw ; Length ( totRaw ) - 1 ) ; totRaw ) ;
+	               e = Substitute ( t ; ["\\";"\\\\"] ; ["\"";"\\\""] ; [Char(13);""] ; [Char(10);""] ) ] ;
+	               If ( IsEmpty ( t ) or t = "?" ; "[]" ;
+	                 "[[\"" & Substitute ( e ; [fs;"\",\""] ; [rs;"\"],[\""] ) & "\"]]" ) ) ;
+	jAirEp = Let ( [ t = If ( Right ( airEposRaw ; 1 ) = rs ; Left ( airEposRaw ; Length ( airEposRaw ) - 1 ) ; airEposRaw ) ;
+	               e = Substitute ( t ; ["\\";"\\\\"] ; ["\"";"\\\""] ; [Char(13);""] ; [Char(10);""] ) ] ;
+	               If ( IsEmpty ( t ) or t = "?" ; "[]" ;
+	                 "[[\"" & Substitute ( e ; [fs;"\",\""] ; [rs;"\"],[\""] ) & "\"]]" ) ) ;
+
+	// EPOS and recipients as simple JSON string arrays
+	jEpos  = If ( IsEmpty ( eposCR )  ; "[]" ; "[\"" & Substitute ( eposCR  ; Char(13) ; "\",\"" ) & "\"]" ) ;
+	rcClean = Substitute ( recipCR ; Char(10) ; "" ) ;
+	rcTrim = If ( Right ( rcClean ; 1 ) = Char(13) ; Left ( rcClean ; Length ( rcClean ) - 1 ) ; rcClean ) ;
+	jRecipList = If ( IsEmpty ( rcTrim ) ; "[]" ; "[\"" & Substitute ( rcTrim ; Char(13) ; "\",\"" ) & "\"]" ) ;
+
+	sel = "{\"runID\":\"" & selID & "\""
+		& ",\"epos\":" & jEpos
+		& ",\"recipients\":" & jRecipList
+		& ",\"periodStartISO\":\"" & isoStart & "\""
+		& ",\"periodEndISO\":\"" & isoEnd & "\""
+		& ",\"periodFromRun\":" & If ( hasRunPeriod ; "true" ; "false" )
+		& ",\"reimbursements\":" & jReimb
+		& ",\"invoiceDates\":" & jInvDt
+		& ",\"transactions\":" & jTxn & "}" ;
+
+	// Test mode is on unless TestMode is exactly N, matching Report - Send Email (Server).
+	// JSONSetElement escapes the message's returns and quotes for the page.
+	mailTest = Trim ( Substitute ( ExecuteSQL ( "SELECT TestMode FROM ReportSetting" ; "" ; "" ) ; [Char(13);""] ; [Char(10);""] ) ) <> "N" ;
+	mailJ = JSONSetElement ( "{}" ;
+		[ "test" ; If ( mailTest ; "true" ; "false" ) ; JSONBoolean ] ;
+		[ "to" ; Trim ( Substitute ( ExecuteSQL ( "SELECT TestRecipient FROM ReportSetting" ; "" ; "" ) ; [Char(13);""] ; [Char(10);""] ) ) ; JSONString ] ;
+		[ "from" ; Trim ( Substitute ( ExecuteSQL ( "SELECT FromAddress FROM ReportSetting" ; "" ; "" ) ; [Char(13);""] ; [Char(10);""] ) ) ; JSONString ] ;
+		[ "fromName" ; Trim ( Substitute ( ExecuteSQL ( "SELECT FromName FROM ReportSetting" ; "" ; "" ) ; [Char(13);""] ; [Char(10);""] ) ) ; JSONString ] ;
+		[ "replyTo" ; Trim ( Substitute ( ExecuteSQL ( "SELECT ReplyToAddress FROM ReportSetting" ; "" ; "" ) ; [Char(13);""] ; [Char(10);""] ) ) ; JSONString ] ;
+		[ "subject" ; Trim ( Substitute ( ExecuteSQL ( "SELECT SubjectTemplate FROM ReportSetting" ; "" ; "" ) ; [Char(13);""] ; [Char(10);""] ) ) ; JSONString ] ;
+		[ "outputFolder" ; Trim ( Substitute ( ExecuteSQL ( "SELECT OutputFolder FROM ReportSetting" ; "" ; "" ) ; [Char(13);""] ; [Char(10);""] ) ) ; JSONString ] ;
+		[ "body" ; ExecuteSQL ( "SELECT BodyTemplate FROM ReportSetting" ; "" ; "" ) ; JSONString ]
+	) ;
+
+	payload = "{\"runs\":" & jRuns
+		& ",\"email\":" & mailJ
+		& ",\"airports\":" & jAir
+		& ",\"recipCounts\":" & jRecip
+		& ",\"invDates\":" & jInvDt
+		& ",\"invTotals\":" & jTot
+		& ",\"airportEpos\":" & jAirEp
+		& ",\"totalsFrom\":\"" & totalsFromISO & "\""
+		& ",\"sel\":" & sel & "}" ;
+
+	html = ExecuteSQL (
+		"SELECT HTML FROM ProofKitApps WHERE AppName = ?" ; "" ; "" ; "ReportQueue" ) ;
+
+	// This string must match the marker in report-queue.html EXACTLY. If it
+	// does not, Substitute silently does nothing, the page keeps its empty
+	// default RAW, and the queue renders with no rows and no error.
+	merged = Substitute ( html ;
+		"/*DATA_JSON*/{\"runs\":[],\"airports\":[],\"recipCounts\":[],\"invDates\":[],\"invTotals\":[],\"airportEpos\":[],\"totalsFrom\":\"\",\"sel\":{}}/*END_DATA_JSON*/" ;
+		payload )
+
+	// NOTE: no percent-encoding. The FileMaker web viewer hands data: URL
+	// content straight to WebKit without decoding it, so encoding "#" or
+	// newlines lands literal %23 / %0A on the page. See the airport list calc.
+
+] ;
+
+	"data:text/html," & merged
+
+)

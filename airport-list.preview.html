@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Airport Report Manager</title>
+<style>
+  :root{
+    --white:#ffffff;
+    --slate50:#f8fafc;  --slate100:#f1f5f9; --slate200:#e2e8f0; --slate300:#cbd5e1;
+    --slate400:#94a3b8; --slate500:#64748b; --slate600:#475569; --slate700:#334155;
+    --slate900:#0f172a;
+    --indigo50:#eef2ff; --indigo100:#e0e7ff; --indigo500:#6366f1; --indigo600:#4f46e5;
+    --blue50:#eff6ff;   --blue700:#1d4ed8;
+    --violet50:#f5f3ff; --violet700:#6d28d9;
+    --teal50:#f0fdfa;   --teal700:#0f766e;
+    --amber50:#fffbeb;  --amber700:#b45309;
+    --rose50:#fff1f2;   --rose700:#be123c;
+    --green50:#f0fdf4;  --green700:#15803d;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    margin:0;
+    font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    font-size:13px;
+    color:var(--slate900);
+    background:var(--slate50);
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{display:flex;flex-direction:column;height:100%;}
+
+  /* ---------- header ---------- */
+  header{
+    padding:16px 20px 0;
+    background:var(--white);
+    border-bottom:1px solid var(--slate200);
+    flex:0 0 auto;
+  }
+  .titlerow{display:flex;align-items:baseline;justify-content:space-between;gap:16px;}
+  h1{margin:0;font-size:17px;font-weight:600;letter-spacing:-0.01em;}
+  .sub{color:var(--slate500);font-size:12px;margin-top:2px;}
+
+  .stats{display:flex;gap:8px;margin:14px 0 12px;flex-wrap:wrap;}
+  .stat{
+    background:var(--slate50);border:1px solid var(--slate200);border-radius:8px;
+    padding:7px 12px;min-width:84px;
+  }
+  .stat .n{font-size:17px;font-weight:600;line-height:1.1;}
+  .stat .l{font-size:10px;text-transform:uppercase;letter-spacing:.04em;color:var(--slate500);margin-top:2px;}
+  .stat.warn .n{color:var(--rose700);}
+  .stat.sel .n{color:var(--indigo600);}
+
+  /* ---------- controls ---------- */
+  .controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding-bottom:12px;}
+  .search{position:relative;flex:0 0 260px;}
+  .search input{
+    width:100%;padding:7px 10px 7px 30px;font:inherit;font-size:13px;
+    border:1px solid var(--slate200);border-radius:7px;background:var(--white);color:var(--slate900);
+    outline:none;
+  }
+  .search input:focus{border-color:var(--indigo500);box-shadow:0 0 0 3px rgba(99,102,241,.15);}
+  .search svg{position:absolute;left:9px;top:50%;transform:translateY(-50%);color:var(--slate400);}
+
+  .chips{display:flex;gap:6px;flex-wrap:wrap;}
+  .chip{
+    border:1px solid var(--slate200);background:var(--white);color:var(--slate600);
+    border-radius:999px;padding:5px 11px;font-size:12px;cursor:pointer;
+    display:inline-flex;align-items:center;gap:6px;user-select:none;white-space:nowrap;
+  }
+  .chip:hover{border-color:var(--slate300);background:var(--slate50);}
+  .chip.on{background:var(--indigo50);border-color:var(--indigo500);color:var(--indigo600);font-weight:500;}
+  .chip .c{font-size:11px;color:var(--slate400);}
+  .chip.on .c{color:var(--indigo600);}
+
+  .spacer{flex:1;}
+  .toggle{display:inline-flex;align-items:center;gap:7px;font-size:12px;color:var(--slate600);cursor:pointer;user-select:none;white-space:nowrap;}
+  .toggle input{accent-color:var(--indigo600);width:14px;height:14px;cursor:pointer;}
+  .linkbtn{background:none;border:none;color:var(--indigo600);font:inherit;font-size:12px;cursor:pointer;padding:0;}
+  .linkbtn:hover{text-decoration:underline;}
+
+  /* ---------- table ---------- */
+  .tablewrap{flex:1 1 auto;overflow:auto;padding:0 20px;}
+  table{width:100%;border-collapse:separate;border-spacing:0;}
+  thead th{
+    position:sticky;top:0;z-index:2;background:var(--slate50);
+    text-align:left;font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;
+    color:var(--slate500);padding:9px 10px;border-bottom:1px solid var(--slate200);white-space:nowrap;
+  }
+  thead th.sortable{cursor:pointer;user-select:none;}
+  thead th.sortable:hover{color:var(--slate700);}
+  th .arrow{opacity:.35;margin-left:3px;}
+  th.act .arrow{opacity:1;color:var(--indigo600);}
+  tbody td{padding:8px 10px;border-bottom:1px solid var(--slate100);vertical-align:middle;}
+  tbody tr:hover{background:var(--slate50);}
+  tbody tr.on{background:var(--indigo50);}
+  tbody tr.on:hover{background:var(--indigo100);}
+  .cbcell{width:34px;}
+  input[type=checkbox]{accent-color:var(--indigo600);width:14px;height:14px;cursor:pointer;}
+  .nm{font-weight:500;}
+  .loc{color:var(--slate500);font-size:11.5px;margin-top:1px;}
+  .num{text-align:right;font-variant-numeric:tabular-nums;width:74px;}
+  .muted{color:var(--slate400);}
+
+  .badge{
+    display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:500;white-space:nowrap;
+  }
+  .b-weekly{background:var(--blue50);color:var(--blue700);}
+  .b-twice{background:var(--violet50);color:var(--violet700);}
+  .b-monthly{background:var(--teal50);color:var(--teal700);}
+  .b-daily{background:var(--amber50);color:var(--amber700);}
+  .b-manual{background:var(--slate100);color:var(--slate600);}
+  .b-none{background:var(--slate100);color:var(--slate400);}
+  .pill-off{background:var(--rose50);color:var(--rose700);}
+  .warnicon{color:var(--rose700);font-size:11px;margin-left:6px;white-space:nowrap;}
+
+  .empty{padding:44px 20px;text-align:center;color:var(--slate400);}
+
+  /* ---------- action bar ---------- */
+  .actionbar{
+    flex:0 0 auto;display:flex;align-items:center;gap:12px;
+    padding:12px 20px;background:var(--white);border-top:1px solid var(--slate200);
+  }
+  .actionbar .n{font-size:13px;color:var(--slate600);}
+  .actionbar .n b{color:var(--slate900);}
+  .btn{
+    padding:8px 15px;border-radius:7px;font:inherit;font-size:13px;font-weight:500;
+    cursor:pointer;border:1px solid transparent;
+  }
+  .btn-primary{background:var(--indigo600);color:#fff;}
+  .btn-primary:hover:not(:disabled){background:var(--indigo500);}
+  .btn-primary:disabled{background:var(--slate200);color:var(--slate400);cursor:not-allowed;}
+  .btn-ghost{background:var(--white);border-color:var(--slate200);color:var(--slate600);}
+  .btn-ghost:hover{background:var(--slate50);}
+  .toast{
+    font-size:12px;padding:6px 11px;border-radius:6px;
+    background:var(--green50);color:var(--green700);border:1px solid #bbf7d0;
+  }
+  .toast.err{background:var(--rose50);color:var(--rose700);border-color:#fecdd3;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="titlerow">
+      <div>
+        <h1>Airport Report Manager</h1>
+        <div class="sub">Select airports and cue them for report generation.</div>
+      </div>
+    </div>
+
+    <div class="stats" id="stats"></div>
+
+    <div class="controls">
+      <div class="search">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+          <circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path>
+        </svg>
+        <input id="q" type="text" placeholder="Search name, city, state…" autocomplete="off">
+      </div>
+      <div class="chips" id="chips"></div>
+      <div class="spacer"></div>
+      <label class="toggle"><input type="checkbox" id="inactive"> Show inactive</label>
+      <label class="toggle"><input type="checkbox" id="norecip"> Only missing recipients</label>
+    </div>
+  </header>
+
+  <div class="tablewrap">
+    <table>
+      <thead>
+        <tr>
+          <th class="cbcell"><input type="checkbox" id="all" title="Select all shown"></th>
+          <th class="sortable" data-k="Name">Airport</th>
+          <th class="sortable" data-k="ReportFrequency">Frequency</th>
+          <th class="sortable" data-k="Active">Status</th>
+          <th class="sortable num" data-k="recipients">Recipients</th>
+          <th class="sortable num" data-k="epos">EPOS</th>
+          <th class="sortable" data-k="lastRun">Last Report</th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="empty" id="empty" style="display:none">No airports match these filters.</div>
+  </div>
+
+  <div class="actionbar">
+    <span class="n" id="selcount">No airports selected</span>
+    <button class="btn btn-ghost" id="clear">Clear</button>
+    <div class="spacer"></div>
+    <span id="toast"></span>
+    <button class="btn btn-primary" id="cue" disabled>Cue Reports</button>
+  </div>
+
+</div>
+
+<script>
+// Injected by the FileMaker web viewer calculation.
+//
+// Four separate result sets rather than one pre-joined one: joining
+// Airport -> ReportRecipient -> Customer in SQL fans out (2 recipients x 3 EPOS
+// = 6 rows, and both COUNTs then report 6). Joining here by id is exact.
+// Every value arrives as a string; that is fine, we coerce below.
+var RAW = {"airports": [["70", "AIRQUEST AVIATION BTP", "Butler", "PA", "Y", "Do Not Send"], ["71", "AIRQUEST AVIATION BVI", "BEAVER FALLS", "PA", "N", "Do Not Send"], ["66", "AUGLAIZE CO AIRPORT AUTHORITY", "New Knoxville", "OH", "Y", "Do Not Send"], ["78", "Air Deck", "Lebanon", "PA", "Y", "Do Not Send"], ["20", "Alexandria Field Inc", "Pittstown", "NJ", "Y", "Manual - Other"], ["50", "Ashland County Airport Authority", "Ashland", "OH", "Y", "Weekly"], ["3", "Ashtabula County Airport Authority", "Jefferson", "OH", "Y", "Manual - Other"], ["21", "BUTLER COUNTY AIRPORT AUTHORITY", "Butler", "PA", "Y", "Weekly"], ["38", "CAMBRIDGE MUNICIPAL AIRPORT", "Cambridge", "OH", "Y", "Weekly"], ["58", "CITY OF CONNERSVILLE", "Connersville", "IN", "Y", "Do Not Send"], ["51", "CITY OF FOSTORIA-OH", "Fostoria", "OH", "Y", "Weekly"], ["52", "CITY OF SIDNEY", "Sidney", "OH", "Y", "Weekly"], ["9", "CITY OF URBANA", "Urbana", "OH", "Y", "Twice Monthly"], ["29", "CLARION COUNTY AIRPORT AUTHORITY", "ShippENville", "PA", "Y", "Weekly"], ["7", "CLEARFIELD JEFFERSON COUNTIES REG", "Reynoldsville", "PA", "Y", "Weekly"], ["30", "CLEARFIELD LAWRENCE AIRPORT AUTHORITY", "Clearfield", "PA", "Y", "Twice Monthly"], ["73", "CODE 4 VENTURES", "WAYNESBORO", "VA", "N", "Do Not Send"], ["24", "COLUMBIANA COUNTY", "East Liverpool", "OH", "Y", "Do Not Send"], ["11", "CORRY CITY AIRPORT AUTHORITY", "Corry", "PA", "Y", "Do Not Send"], ["72", "COSHOCTON COUNTY REGIONAL", "COSHOCTON", "OH", "Y", "Do Not Send"], ["35", "COUNTY OF SOMERSET", "FriedENs", "PA", "Y", "Weekly"], ["36", "CRAWFORD COUNTY REGIONAL AIRPORT AUTHORITY", "Meadville", "PA", "Y", "Weekly"], ["67", "City of Richmond", "Richmond", "IN", "Y", "Do Not Send"], ["4", "DARKE COUNTY AIRPORT", "Versailles", "OH", "Y", "Twice Monthly"], ["8", "Delaware Municipal Airport", "Delware", "OH", "N", "Daily"], ["12", "ELBOWSTREET AVIATiON", "GreENville", "PA", "Y", "Monthly"], ["44", "ELKINS RANDOLPH COUNTY AIRPORT AUTHORITY", "Elkins", "WV", "Y", "Weekly"], ["10", "ERIE OTTAWA International Airport", "Port Clinton", "OH", "Y", "Manual - Other"], ["41", "FAIRFIELD COUNTY COMMISSIONERS", "Carroll", "OH", "Y", "Monthly"], ["25", "FAIRMONT MARION County Regional Airport Authority", "Fairmont", "WV", "Y", "Weekly"], ["59", "FALCON AVIATION LLC", "KENdallville", "IN", "Y", "Do Not Send"], ["74", "FARMERS PRIDE", "FREDERICKSBURG", "PA", "N", "Do Not Send"], ["31", "FAYETTE COUNTY AIRPORT AUTHORITY", "Lemont Furnace", "PA", "Y", "Twice Monthly"], ["13", "GALLIA MEIGS REGIONAL AIRPORT", "Gallipolis", "OH", "Y", "Do Not Send"], ["14", "GRANT COUNTY AIRPORT AUTHORITY", "Petesburg", "WV", "Y", "Do Not Send"], ["22", "GREENE COUNTY AIRPORT", "Waynesburg", "PA", "Y", "Do Not Send"], ["68", "GROVE CITY AVIATION LLC", "Mercer", "PA", "Y", "Do Not Send"], ["53", "Grand Canyon Regional Airport Authority", "Wellsboro", "PA", "Y", "Do Not Send"], ["32", "HASKI AVIATION INC", "New Castle", "PA", "Y", "Monthly"], ["33", "HIGHLAND COUNTY AIRPORT AUTHORITY", "HILLSBORO", "OH", "Y", "Weekly"], ["46", "Harford Air", "Churchville", "MA", "Y", "Weekly"], ["34", "INDIANA COUNTY AIRPORT", "INDIANA", "PA", "Y", "Twice Monthly"], ["49", "JAMES A RHODES AIRPORT", "JACKSON", "OH", "Y", "Twice Monthly"], ["40", "JEFFERSON COUNTY AIRPORT AUTHORITY", "WINTERSVILLE", "OH", "Y", "Twice Monthly"], ["79", "KENT STATE UNIVERSITY AIRPORT", "STOW", "OH", "N", "Do Not Send"], ["23", "LAKE COUNTRY REGIONAL AIRPORT", "CLARKSVILLE", "VA", "Y", "Do Not Send"], ["15", "LAKEFIELD AIRPORT AUTHORITY", "CELINA", "OH", "Y", "Twice Monthly"], ["65", "LOGAN COUNTY AIRPORT AUTHORITY", "ETHAL", "WV", "Y", "Do Not Send"], ["60", "MADISON COUNTY AIRPORT AUTH", "LONDON", "OH", "Y", "Do Not Send"], ["27", "MARSHALL COUNTY AIRPORT AUTHORITY", "MOUNDSVILLE", "WV", "Y", "Manual - Other"], ["61", "MERCER COUNTY AIRPORT", "BLUEFIELD", "WV", "Y", "Do Not Send"], ["37", "MONROE COUNTY AIRPORT", "WOODSFIELD", "OH", "N", "Weekly"], ["75", "MOORE AVIATION INC.", "BEAVER FALLS", "PA", "N", "Do Not Send"], ["16", "PHILIPPI BARBOUR REGIONAL AIRPORT", "PHILIPPI", "WV", "Y", "Do Not Send"], ["54", "PLEASANT VALLEY AVIATION", "BELLEFONTE", "PA", "Y", "Do Not Send"], ["5", "PORTAGE COUNTY AIRPORT", "RAVENNA", "OH", "Y", "Do Not Send"], ["6", "PRIVATE JET CENTER", "ZELIENOPLE", "PA", "Y", "Monthly"], ["69", "PRO AV MANAGEMENT", "NEW PHILADELPHIA", "PA", "Y", "Do Not Send"], ["17", "PROFESSIONALS AVIATION CO", "MILLERSBURG", "OH", "Y", "Weekly"], ["55", "PSM AVIATION LLC", "INDIAN HEAD", "MA", "Y", "Do Not Send"], ["26", "SALEM AIRPARK LLC", "SALEM", "OH", "Y", "Weekly"], ["62", "SANDUSKY COUNTY REGIONAL AIRPORT", "CLYDE", "OH", "Y", "Do Not Send"], ["56", "SCHUYLKILL COUNTY AIRPORT AUTHORITY", "POTTSVILLE", "PA", "Y", "Do Not Send"], ["63", "SKYVISTA AVIATION LLC", "MARYSVILLE", "OH", "Y", "Do Not Send"], ["77", "SKYWARD AVIATION FBO", "WASHINGTON", "PA", "Y", "Do Not Send"], ["18", "ST MARYS AREA AIRPORT AUTHORITY", "SAINT MARYS", "PA", "Y", "Manual - Other"], ["64", "STEWART'S AIRCRAFT SVC", "WAYNESVILLE", "OH", "Y", "Do Not Send"], ["43", "Sundowner Aviation", "Carroll", "OH", "Y", "Do Not Send"], ["57", "TAPPAHANNOCK ESSEX COUNTY AIRPORT", "TAPPAHANNOCK", "VA", "Y", "Do Not Send"], ["19", "TAS AVIATION", "DEFIANCE", "OH", "Y", "Weekly"], ["42", "THE AVIATION WORKS", "HEATH", "OH", "Y", "Weekly"], ["45", "VENANGO COUNTY REGIONAL AIRPORT", "Franklin", "PA", "Y", "Weekly"], ["76", "WACHAS FLYING SVC DBA REIGLE", "PALMYRA", "PA", "N", "Do Not Send"], ["28", "WADSWORTH FLIGHT SERVICES", "Wadsworth", "OH", "Y", "Weekly"], ["1", "WAYNE COUNTY BOARD", "SMITHVILLE", "OH", "Y", "Weekly"], ["48", "WESTMORELAND COUNTY AIRPORT AUTHORITY", "BELLE VERNON", "PA", "Y", "Do Not Send"], ["39", "WHEELING OHIO COUNTY AIRPORT", "WHEELING", "WV", "Y", "Twice Monthly"], ["47", "Y CITY FLYING SVC", "ZANESVILLE", "OH", "Y", "Weekly"], ["2", "ZANESVILLE AVIATION SOUTHEASTERN OH", "ZANESVILLE", "OH", "Y", "Do Not Send"]], "recip": [["1", "2"], ["2", "1"], ["3", "1"], ["4", "1"], ["5", "1"], ["6", "2"], ["7", "1"], ["8", "1"], ["9", "1"], ["10", "1"], ["11", "1"], ["12", "2"], ["13", "1"], ["14", "1"], ["15", "2"], ["16", "1"], ["17", "1"], ["18", "1"], ["19", "2"], ["20", "2"], ["21", "1"], ["22", "1"], ["23", "1"], ["24", "1"], ["25", "1"], ["26", "1"], ["27", "1"], ["28", "2"], ["29", "4"], ["30", "2"], ["31", "3"], ["32", "1"], ["33", "3"], ["34", "3"], ["35", "1"], ["36", "2"], ["37", "1"], ["38", "1"], ["39", "2"], ["40", "2"], ["41", "3"], ["42", "2"], ["43", "1"], ["44", "1"], ["45", "1"], ["46", "1"], ["47", "1"], ["48", "2"], ["49", "1"], ["50", "2"], ["51", "3"], ["52", "1"]], "epos": [["1", "1"], ["2", "1"], ["3", "2"], ["4", "2"], ["5", "2"], ["6", "2"], ["7", "1"], ["8", "2"], ["9", "3"], ["10", "2"], ["11", "1"], ["12", "1"], ["13", "1"], ["14", "1"], ["15", "1"], ["16", "1"], ["17", "1"], ["18", "1"], ["19", "2"], ["20", "2"], ["21", "1"], ["22", "1"], ["23", "1"], ["24", "1"], ["25", "1"], ["26", "1"], ["27", "1"], ["28", "1"], ["29", "2"], ["30", "1"], ["31", "2"], ["32", "2"], ["33", "1"], ["34", "2"], ["35", "2"], ["36", "2"], ["37", "2"], ["38", "2"], ["39", "1"], ["40", "2"], ["41", "2"], ["42", "2"], ["43", "1"], ["44", "2"], ["45", "3"], ["46", "3"], ["47", "1"], ["48", "2"], ["49", "2"], ["50", "2"], ["51", "2"], ["52", "2"], ["53", "2"], ["54", "1"], ["55", "2"], ["56", "2"], ["57", "2"], ["58", "2"], ["59", "2"], ["60", "2"], ["61", "2"], ["62", "2"], ["63", "2"], ["64", "1"], ["65", "2"], ["66", "2"], ["67", "2"], ["68", "2"], ["69", "3"], ["70", "1"], ["71", "1"], ["72", "1"], ["73", "1"], ["74", "1"], ["75", "1"], ["76", "1"], ["77", "1"], ["78", "1"], ["79", "1"]], "runs": [["1", "8/20/2026"], ["29", "8/25/2026"]]};
+
+var FREQ_ORDER = ["Daily","Weekly","Twice Monthly","Monthly","Manual - Other","Do Not Send"];
+var BADGE = {
+  "Weekly":"b-weekly", "Twice Monthly":"b-twice", "Monthly":"b-monthly",
+  "Daily":"b-daily", "Manual - Other":"b-manual", "Do Not Send":"b-none"
+};
+// Frequencies that actually produce a report.
+function sendable(f){ return f && f !== "Do Not Send"; }
+
+// ExecuteSQL on an empty result yields a single blank cell; drop those.
+function clean(rows){
+  return (rows || []).filter(function(r){
+    return r && r.length && String(r[0]).trim() !== "";
+  });
+}
+function toMap(rows){
+  var m = {};
+  clean(rows).forEach(function(r){ m[String(r[0]).trim()] = r[1]; });
+  return m;
+}
+
+var recipMap = toMap(RAW.recip);
+var eposMap  = toMap(RAW.epos);
+var runMap   = toMap(RAW.runs);
+
+var data = clean(RAW.airports).map(function(r){
+  var id = String(r[0]).trim();
+  return {
+    id: id,
+    Name: r[1] || "",
+    City: r[2] || "",
+    State: r[3] || "",
+    Active: String(r[4] || "").trim().toUpperCase() === "Y",
+    ReportFrequency: String(r[5] || "").trim(),
+    recipients: +recipMap[id] || 0,
+    epos: +eposMap[id] || 0,
+    lastRun: (runMap[id] || "").trim()
+  };
+});
+
+var state = {
+  q: "",
+  freqs: new Set(),          // empty = no frequency filter
+  showInactive: false,
+  onlyNoRecip: false,
+  sort: { k: "Name", dir: 1 },
+  sel: new Set()
+};
+
+var $ = function(id){ return document.getElementById(id); };
+function esc(s){
+  return String(s).replace(/[&<>"']/g, function(c){
+    return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
+  });
+}
+
+function filtered(){
+  var q = state.q.trim().toLowerCase();
+  return data.filter(function(r){
+    if (!state.showInactive && !r.Active) return false;
+    if (state.freqs.size && !state.freqs.has(r.ReportFrequency)) return false;
+    if (state.onlyNoRecip && !(sendable(r.ReportFrequency) && r.recipients === 0)) return false;
+    if (q){
+      var hay = (r.Name + " " + r.City + " " + r.State).toLowerCase();
+      if (hay.indexOf(q) === -1) return false;
+    }
+    return true;
+  }).sort(function(a,b){
+    var k = state.sort.k, d = state.sort.dir, x = a[k], y = b[k];
+    if (k === "ReportFrequency"){ x = FREQ_ORDER.indexOf(x); y = FREQ_ORDER.indexOf(y); }
+    if (k === "Active"){ x = x ? 1 : 0; y = y ? 1 : 0; }
+    if (typeof x === "string"){ x = x.toLowerCase(); y = String(y).toLowerCase(); }
+    if (x < y) return -1 * d;
+    if (x > y) return 1 * d;
+    return a.Name.localeCompare(b.Name);
+  });
+}
+
+function renderStats(){
+  var total = data.length;
+  var send  = data.filter(function(r){ return r.Active && sendable(r.ReportFrequency); }).length;
+  var miss  = data.filter(function(r){ return r.Active && sendable(r.ReportFrequency) && r.recipients === 0; }).length;
+  var html = ""
+    + tile(total, "Airports")
+    + tile(send,  "Sendable")
+    + tile(state.sel.size, "Selected", "sel")
+    + (miss ? tile(miss, "No recipients", "warn") : "");
+  $("stats").innerHTML = html;
+}
+function tile(n, l, cls){
+  return '<div class="stat ' + (cls || "") + '"><div class="n">' + n + '</div><div class="l">' + l + '</div></div>';
+}
+
+function renderChips(){
+  var counts = {};
+  data.forEach(function(r){
+    if (!state.showInactive && !r.Active) return;
+    counts[r.ReportFrequency] = (counts[r.ReportFrequency] || 0) + 1;
+  });
+  $("chips").innerHTML = FREQ_ORDER.filter(function(f){ return counts[f]; }).map(function(f){
+    var on = state.freqs.has(f);
+    return '<span class="chip' + (on ? " on" : "") + '" data-f="' + esc(f) + '">'
+         + esc(f) + '<span class="c">' + counts[f] + '</span></span>';
+  }).join("");
+}
+
+function renderRows(){
+  var rows = filtered();
+  var tb = $("rows");
+  tb.innerHTML = rows.map(function(r){
+    var on = state.sel.has(r.id);
+    var warn = (sendable(r.ReportFrequency) && r.recipients === 0)
+      ? '<span class="warnicon">⚠ no recipients</span>' : '';
+    return '<tr class="' + (on ? "on" : "") + '" data-id="' + r.id + '">'
+      + '<td class="cbcell"><input type="checkbox" ' + (on ? "checked" : "") + '></td>'
+      + '<td><div class="nm">' + esc(r.Name) + warn + '</div>'
+      +     '<div class="loc">' + esc(r.City) + (r.State ? ", " + esc(r.State) : "") + '</div></td>'
+      + '<td><span class="badge ' + (BADGE[r.ReportFrequency] || "b-none") + '">'
+      +     esc(r.ReportFrequency || "—") + '</span></td>'
+      + '<td>' + (r.Active ? '<span class="badge b-monthly">Active</span>'
+                           : '<span class="badge pill-off">Inactive</span>') + '</td>'
+      + '<td class="num' + (r.recipients ? "" : " muted") + '">' + r.recipients + '</td>'
+      + '<td class="num' + (r.epos ? "" : " muted") + '">' + r.epos + '</td>'
+      + '<td class="' + (r.lastRun ? "" : "muted") + '">' + esc(r.lastRun || "—") + '</td>'
+      + '</tr>';
+  }).join("");
+
+  $("empty").style.display = rows.length ? "none" : "block";
+
+  var shown = rows.map(function(r){ return r.id; });
+  var allOn = shown.length > 0 && shown.every(function(id){ return state.sel.has(id); });
+  $("all").checked = allOn;
+  $("all").indeterminate = !allOn && shown.some(function(id){ return state.sel.has(id); });
+
+  document.querySelectorAll("thead th.sortable").forEach(function(th){
+    var act = th.dataset.k === state.sort.k;
+    th.classList.toggle("act", act);
+    var base = th.textContent.replace(/[↑↓]\s*$/, "").trim();
+    th.innerHTML = base + (act ? ' <span class="arrow">' + (state.sort.dir > 0 ? "↑" : "↓") + '</span>' : '');
+  });
+}
+
+function renderSel(){
+  var n = state.sel.size;
+  $("selcount").innerHTML = n
+    ? '<b>' + n + '</b> airport' + (n === 1 ? "" : "s") + ' selected'
+    : 'No airports selected';
+  $("cue").disabled = n === 0;
+}
+
+function render(){ renderStats(); renderChips(); renderRows(); renderSel(); }
+
+/* ---------------- events ---------------- */
+$("q").addEventListener("input", function(e){ state.q = e.target.value; render(); });
+
+$("chips").addEventListener("click", function(e){
+  var c = e.target.closest(".chip"); if (!c) return;
+  var f = c.dataset.f;
+  if (state.freqs.has(f)) state.freqs.delete(f); else state.freqs.add(f);
+  render();
+});
+
+$("inactive").addEventListener("change", function(e){ state.showInactive = e.target.checked; render(); });
+$("norecip").addEventListener("change", function(e){ state.onlyNoRecip = e.target.checked; render(); });
+
+$("rows").addEventListener("click", function(e){
+  var tr = e.target.closest("tr"); if (!tr) return;
+  var id = tr.dataset.id;
+  if (state.sel.has(id)) state.sel.delete(id); else state.sel.add(id);
+  render();
+});
+
+$("all").addEventListener("change", function(e){
+  var shown = filtered().map(function(r){ return r.id; });
+  if (e.target.checked) shown.forEach(function(id){ state.sel.add(id); });
+  else shown.forEach(function(id){ state.sel.delete(id); });
+  render();
+});
+
+document.querySelectorAll("thead th.sortable").forEach(function(th){
+  th.addEventListener("click", function(){
+    var k = th.dataset.k;
+    if (state.sort.k === k) state.sort.dir *= -1;
+    else state.sort = { k: k, dir: 1 };
+    render();
+  });
+});
+
+$("clear").addEventListener("click", function(){ state.sel.clear(); render(); });
+
+function toast(msg, isErr){
+  var t = $("toast");
+  t.className = "toast" + (isErr ? " err" : "");
+  t.textContent = msg;
+  setTimeout(function(){ t.textContent = ""; t.className = ""; }, 4000);
+}
+
+$("cue").addEventListener("click", function(){
+  var ids = Array.from(state.sel);
+  if (!ids.length) return;
+
+  // Warn before cueing anything that cannot actually be delivered.
+  var noRecip = data.filter(function(r){ return state.sel.has(r.id) && r.recipients === 0; });
+  if (noRecip.length){
+    var ok = confirm(noRecip.length + " of the selected airports have no active recipients.\n\n"
+      + noRecip.slice(0, 6).map(function(r){ return "• " + r.Name; }).join("\n")
+      + (noRecip.length > 6 ? "\n…and " + (noRecip.length - 6) + " more" : "")
+      + "\n\nCue them anyway?");
+    if (!ok) return;
+  }
+
+  var payload = JSON.stringify({ airportIDs: ids });
+  if (window.FileMaker && window.FileMaker.PerformScript){
+    window.FileMaker.PerformScript("Airport - Cue Reports", payload);
+  } else {
+    toast("Preview mode — would cue " + ids.length);
+    console.log("Airport - Cue Reports", payload);
+  }
+});
+
+// Called back from FileMaker once staging finishes.
+window.cueDone = function(json){
+  var res = {};
+  try { res = JSON.parse(json); } catch(e){}
+  if (res.error){ toast(res.error, true); return; }
+  state.sel.clear();
+  render();
+  toast("Staged " + (res.staged != null ? res.staged : "") + " report" + (res.staged === 1 ? "" : "s"));
+};
+
+render();
+</script>
+</body>
+</html>

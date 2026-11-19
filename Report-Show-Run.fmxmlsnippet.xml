@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<fmxmlsnippet type="FMObjectList">
+  <Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>Report - Show Run — called from the Report Queue web viewer when a report is clicked. Parameter: {"runID":"N"}. Setting the global is all that is needed: the web viewer calculation references ReportRun::gSelectedRunID, so changing it re-evaluates the calc and the preview redraws on its own.</Text>
+  </Step>
+  <Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[JSONGetElement ( Get ( ScriptParameter ) ; "runID" )]]></Calculation>
+    <Field table="ReportRun" id="0" name="gSelectedRunID"/>
+  </Step>
+</fmxmlsnippet>

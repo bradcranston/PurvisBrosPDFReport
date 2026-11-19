@@ -1,0 +1,1460 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<fmxmlsnippet type="FMObjectList">
+  <Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>Description: CCReimbursement Report -- pull data, run reconciliation, populate ReportLine, export PDF</Text>
+  </Step>
+<Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>#################### #</Text>
+  </Step>
+<Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>Creation Date: 8/3/26  By: bc</Text>
+  </Step>
+<Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>----- Change Log ----- #</Text>
+  </Step>
+<Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>8/11/26 bc: split ProductOrDate/DateOrEpos columns to match ErieOttawa layout; card mismatch shows dollars; grand total drops out-of-scope unmatched count</Text>
+  </Step>
+<Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>8/3/26 bc: Char(31) field separator; strip CR/LF from strings; exclude Transaction totals row; UUID run id; header/status row; grand total row; JS error guard</Text>
+  </Step>
+<Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>----- End Log ----- #</Text>
+  </Step>
+<Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>#################### #</Text>
+  </Step>
+<Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+  </Step>
+<Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>UUID rather than a timestamp: two runs in the same second would otherwise share an ID and the find at the end would pull both.</Text>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[Get ( UUID )]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$runID</Name>
+  </Step>
+<Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>--- Date range for the report (edit these two for a different window) ---</Text>
+  </Step>
+<Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>--- Airport scoping. Parameter {&quot;runID&quot;:&quot;N&quot;} names a ReportRun record; everything below is derived from it. ---</Text>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[JSONGetElement ( Get ( ScriptParameter ) ; "runID" )]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$paramRunID</Name>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[ExecuteSQL ( "SELECT AirportID FROM ReportRun WHERE RunRecordID = ?" ; "" ; "" ; $paramRunID )]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$airportID</Name>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[ExecuteSQL ( "SELECT Name FROM Airport WHERE AirportID = ?" ; "" ; "" ; $airportID )]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$airportName</Name>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[Substitute ( $airportName ; [ " " ; "_" ] ; [ "/" ; "-" ] ; [ ":" ; "-" ] ; [ "," ; "" ] ; [ "." ; "" ] ; [ Char ( 13 ) ; "" ] ; [ Char ( 10 ) ; "" ] )]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$airportSlug</Name>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[ExecuteSQL ( "SELECT PeriodStart FROM ReportRun WHERE RunRecordID = ?" ; "" ; "" ; $paramRunID )]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$psRaw</Name>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[ExecuteSQL ( "SELECT PeriodEnd FROM ReportRun WHERE RunRecordID = ?" ; "" ; "" ; $paramRunID )]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$peRaw</Name>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[ExecuteSQL ( "SELECT MAX(dBatchDate) FROM CCReimbursement" ; "" ; "" )]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$maxBatch</Name>
+  </Step>
+<Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>Never GetAsDate an ISO string: GetAsDate honours the file's date format, so GetAsDate ( &quot;2026-06-30&quot; ) reads 2026 as a month and errors.</Text>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[Let ( [ s = Left ( $maxBatch ; 10 ) ] ;
+  If ( Middle ( s ; 5 ; 1 ) = "-" ;
+    Date ( Middle ( s ; 6 ; 2 ) ; Middle ( s ; 9 ; 2 ) ; Left ( s ; 4 ) ) ;
+    Get ( CurrentDate ) )
+)]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$maxDate</Name>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[Let ( [ s = Left ( $psRaw ; 10 ) ] ;
+  If ( Length ( s ) = 10 and Middle ( s ; 5 ; 1 ) = "-" ; s ;
+    Let ( [ d = If ( IsEmpty ( $psRaw ) ; $maxDate - 6 ; GetAsDate ( $psRaw ) ) ] ;
+      Year ( d ) & "-" & Right ( "0" & Month ( d ) ; 2 ) & "-" & Right ( "0" & Day ( d ) ; 2 ) ) )
+)]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$startDate</Name>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[Let ( [ s = Left ( $peRaw ; 10 ) ] ;
+  If ( Length ( s ) = 10 and Middle ( s ; 5 ; 1 ) = "-" ; s ;
+    Let ( [ d = If ( IsEmpty ( $peRaw ) ; $maxDate ; GetAsDate ( $peRaw ) ) ] ;
+      Year ( d ) & "-" & Right ( "0" & Month ( d ) ; 2 ) & "-" & Right ( "0" & Day ( d ) ; 2 ) ) )
+)]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$endDate</Name>
+  </Step>
+<Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>--- EPOS numbers for this airport. EffectiveEpos already strips the trailing &quot;A&quot;. ---</Text>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[Let ( [
+  raw = ExecuteSQL ( "SELECT EffectiveEpos FROM Customer WHERE AirportID = ?" ; "" ; Char ( 13 ) ; $airportID ) ;
+  c   = Substitute ( raw ; Char ( 10 ) ; "" )
+] ;
+  If ( Right ( c ; 1 ) = Char ( 13 ) ; Left ( c ; Length ( c ) - 1 ) ; c )
+)]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$eposCR</Name>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[If ( IsEmpty ( $eposCR ) ; "''" ; "'" & Substitute ( $eposCR ; Char ( 13 ) ; "','" ) & "'" )]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$eposIn</Name>
+  </Step>
+<Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>Char(31) is a control character that never appears in this data, so column parsing is unambiguous. Both ExecuteSQL calls and the parsing below use this same variable so they can never drift apart.</Text>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[Char ( 31 )]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$fieldSep</Name>
+  </Step>
+<Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+  </Step>
+<Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>========== PART 1: pull data, build JSON, run the reconciliation engine ==========</Text>
+  </Step>
+<Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>--- Pull CCReimbursement rows for the date range ---</Text>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[ExecuteSQL (
+  "SELECT cRefdocNo, cBatchNo, cEpos, dBatchDate, nCardType, cSaleCount, cGross, cProcFee, cNet, transId
+   FROM CCReimbursement
+   WHERE cEpos IN (" & $eposIn & ") AND dBatchDate BETWEEN ? AND ?" ;
+  $fieldSep ; Char ( 13 ) ;
+  $startDate ; $endDate
+)]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$reimbRows</Name>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA["[]"]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$reimbursementsJSON</Name>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$i</Name>
+  </Step>
+<Step enable="True" id="71" name="Loop">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <FlushType value="Always"/>
+  </Step>
+<Step enable="True" id="72" name="Exit Loop If">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[$i > ValueCount ( $reimbRows )]]></Calculation>
+  </Step>
+<Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>Convert this row's Char(31) column separators to returns so GetValue can index the columns.</Text>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[Substitute ( GetValue ( $reimbRows ; $i ) ; $fieldSep ; Char ( 13 ) )]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$row</Name>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[JSONSetElement ( "{}" ;
+  [ "refdocNo"  ; Trim ( Substitute ( GetValue ( $row ; 1 ) ; [ Char ( 13 ) ; "" ] ; [ Char ( 10 ) ; "" ] ) ) ; JSONString ] ;
+  [ "batchNo"   ; Trim ( Substitute ( GetValue ( $row ; 2 ) ; [ Char ( 13 ) ; "" ] ; [ Char ( 10 ) ; "" ] ) ) ; JSONString ] ;
+  [ "epos"      ; Trim ( Substitute ( GetValue ( $row ; 3 ) ; [ Char ( 13 ) ; "" ] ; [ Char ( 10 ) ; "" ] ) ) ; JSONString ] ;
+  [ "batchDate" ; Trim ( Substitute ( GetValue ( $row ; 4 ) ; [ Char ( 13 ) ; "" ] ; [ Char ( 10 ) ; "" ] ) ) ; JSONString ] ;
+  [ "cardType"  ; Trim ( Substitute ( GetValue ( $row ; 5 ) ; [ Char ( 13 ) ; "" ] ; [ Char ( 10 ) ; "" ] ) ) ; JSONString ] ;
+  [ "saleCount" ; GetAsNumber ( GetValue ( $row ; 6 ) ) ; JSONNumber ] ;
+  [ "gross"     ; GetAsNumber ( GetValue ( $row ; 7 ) ) ; JSONNumber ] ;
+  [ "procFee"   ; GetAsNumber ( GetValue ( $row ; 8 ) ) ; JSONNumber ] ;
+  [ "net"       ; GetAsNumber ( GetValue ( $row ; 9 ) ) ; JSONNumber ] ;
+  [ "id"        ; Trim ( Substitute ( GetValue ( $row ; 10 ) ; [ Char ( 13 ) ; "" ] ; [ Char ( 10 ) ; "" ] ) ) ; JSONString ]
+)]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$rowObj</Name>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[JSONSetElement ( $reimbursementsJSON ; "[" & ( $i - 1 ) & "]" ; $rowObj ; JSONObject )]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$reimbursementsJSON</Name>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[$i + 1]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$i</Name>
+  </Step>
+<Step enable="True" id="73" name="End Loop">
+    <DisableStepCollapsed state="False"/>
+  </Step>
+<Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+  </Step>
+<Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>--- Pull Transaction rows ---</Text>
+  </Step>
+<Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>Not date-filtered on purpose: "Trans Date" is TEXT in M/D/YYYY form, so SQL BETWEEN compares it alphabetically (wrong), and CAST(... AS DATE) errors on malformed rows. The JS engine does the real +/-10 day matching itself.</Text>
+  </Step>
+<Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>The IS NOT NULL guards exclude a totals/summary record in this table (blank keys, TransAmt ~1,089,639) that would otherwise pollute matching.</Text>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[ExecuteSQL (
+  "SELECT \"Trans Date\", \"Batch Nbr\", \"Epos Nbr\", \"Invoice Nbr\", \"Card Type\", \"Trans Id\", \"Aviation Tail\", \"Product\", \"Trans Amt\", \"Charges _ Fees\", \"Customer Net\", \"Gallons\"
+   FROM \"Transaction\"
+   WHERE \"Epos Nbr\" IN (" & $eposIn & ")
+     AND \"Batch Nbr\" IS NOT NULL AND \"Epos Nbr\" IS NOT NULL AND \"Trans Date\" IS NOT NULL" ;
+  $fieldSep ; Char ( 13 )
+)]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$txnRows</Name>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA["[]"]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$transactionsJSON</Name>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$j</Name>
+  </Step>
+<Step enable="True" id="71" name="Loop">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <FlushType value="Always"/>
+  </Step>
+<Step enable="True" id="72" name="Exit Loop If">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[$j > ValueCount ( $txnRows )]]></Calculation>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[Substitute ( GetValue ( $txnRows ; $j ) ; $fieldSep ; Char ( 13 ) )]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$trow</Name>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[JSONSetElement ( "{}" ;
+  [ "transDate"    ; Trim ( Substitute ( GetValue ( $trow ; 1 ) ; [ Char ( 13 ) ; "" ] ; [ Char ( 10 ) ; "" ] ) ) ; JSONString ] ;
+  [ "batchNbr"     ; Trim ( Substitute ( GetValue ( $trow ; 2 ) ; [ Char ( 13 ) ; "" ] ; [ Char ( 10 ) ; "" ] ) ) ; JSONString ] ;
+  [ "eposNbr"      ; Trim ( Substitute ( GetValue ( $trow ; 3 ) ; [ Char ( 13 ) ; "" ] ; [ Char ( 10 ) ; "" ] ) ) ; JSONString ] ;
+  [ "invoiceNbr"   ; Trim ( Substitute ( GetValue ( $trow ; 4 ) ; [ Char ( 13 ) ; "" ] ; [ Char ( 10 ) ; "" ] ) ) ; JSONString ] ;
+  [ "cardType"     ; Trim ( Substitute ( GetValue ( $trow ; 5 ) ; [ Char ( 13 ) ; "" ] ; [ Char ( 10 ) ; "" ] ) ) ; JSONString ] ;
+  [ "transId"      ; Trim ( Substitute ( GetValue ( $trow ; 6 ) ; [ Char ( 13 ) ; "" ] ; [ Char ( 10 ) ; "" ] ) ) ; JSONString ] ;
+  [ "aviationTail" ; Trim ( Substitute ( GetValue ( $trow ; 7 ) ; [ Char ( 13 ) ; "" ] ; [ Char ( 10 ) ; "" ] ) ) ; JSONString ] ;
+  [ "product"      ; Trim ( Substitute ( GetValue ( $trow ; 8 ) ; [ Char ( 13 ) ; "" ] ; [ Char ( 10 ) ; "" ] ) ) ; JSONString ] ;
+  [ "transAmt"     ; GetAsNumber ( GetValue ( $trow ; 9 ) )  ; JSONNumber ] ;
+  [ "chargesFees"  ; GetAsNumber ( GetValue ( $trow ; 10 ) ) ; JSONNumber ] ;
+  [ "customerNet"  ; GetAsNumber ( GetValue ( $trow ; 11 ) ) ; JSONNumber ] ;
+  [ "gallons"      ; GetAsNumber ( GetValue ( $trow ; 12 ) ) ; JSONNumber ]
+)]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$trowObj</Name>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[JSONSetElement ( $transactionsJSON ; "[" & ( $j - 1 ) & "]" ; $trowObj ; JSONObject )]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$transactionsJSON</Name>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[$j + 1]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$j</Name>
+  </Step>
+<Step enable="True" id="73" name="End Loop">
+    <DisableStepCollapsed state="False"/>
+  </Step>
+<Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+  </Step>
+<Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>--- Run the reconciliation engine via MBS JS (Duktape - headless, works on Server) ---</Text>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[JSONSetElement ( "{}" ;
+  [ "reimbursements" ; $reimbursementsJSON ; JSONArray ] ;
+  [ "transactions"   ; $transactionsJSON   ; JSONArray ]
+)]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$args</Name>
+  </Step>
+<Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>Path must be readable by whichever machine runs this. On Server, use a server-accessible folder - Server has limited file permissions.</Text>
+  </Step>
+<Step enable="True" id="68" name="If">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Calculation><![CDATA[PatternCount ( Get ( ApplicationVersion ) ; "server" )]]></Calculation>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[MBS ( "Text.ReadTextFile" ; "/Library/FileMaker Server/Data/Documents/" & "ccreimbursement-report.js" ; "UTF8" )
+
+//MBS ( "Text.ReadTextFile" ; Get ( DocumentsPath ) & "ccreimbursement-report.js" ; "UTF8" )]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$jsSource</Name>
+  </Step>
+<Step enable="True" id="69" name="Else">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[MBS ( "Text.ReadTextFile" ; "/Users/bradleyjcranstonjr/Documents/VS Repositories/PurvisBrosPDFReport/ccreimbursement-report.js" ; "UTF8" )]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$jsSource</Name>
+  </Step>
+<Step enable="True" id="70" name="End If">
+    <DisableStepCollapsed state="False"/>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[MBS ( "JS.New" )]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$env</Name>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[MBS ( "JS.Evaluate" ; $env ; $jsSource )]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$addOk</Name>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[MBS ( "JS.CallFunction" ; $env ; "buildReconciliationReport" ; $args )]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$result</Name>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[MBS ( "JS.Release" ; $env )]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$releaseOk</Name>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[$result]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$report</Name>
+  </Step>
+<Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>Diagnose failures specifically rather than silently producing an empty report. MBS functions return text starting with "[MBS]" on error.</Text>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[Case (
+  Left ( $jsSource ; 5 ) = "[MBS]" ; "Could not read the JS file. " & $jsSource ;
+  IsEmpty ( $jsSource ) ; "The JS file was empty or unreadable at the path given." ;
+  Left ( $env ; 5 ) = "[MBS]" ; "JS.New failed. Is the MBS plugin installed and licensed? " & $env ;
+  Left ( $addOk ; 5 ) = "[MBS]" ; "JS.Evaluate failed. " & $addOk ;
+  Left ( $result ; 5 ) = "[MBS]" ; "JS.CallFunction failed. " & $result ;
+  IsEmpty ( $result ) ; "The JS engine returned nothing." ;
+  Left ( $result ; 1 ) <> "{" ; "Unexpected result from the JS engine: " & Left ( $result ; 300 ) ;
+  ""
+)]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$jsError</Name>
+  </Step>
+<Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+  </Step>
+<Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>========== PART 2: walk the JSON into ReportLine records ==========</Text>
+  </Step>
+<Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>Nothing is deleted here. Each run tags its rows with $runID, so prior runs stay put.</Text>
+  </Step>
+<Step enable="True" id="6" name="Go to Layout">
+    <DisableStepCollapsed state="False"/>
+    <LayoutDestination value="SelectedLayout"/>
+    <Layout id="15" name="ReportLine"/>
+  </Step>
+<Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>Header row is created unconditionally. It titles the report, and on failure it carries the error text into the PDF itself - which matters on an unattended schedule where nobody sees a dialog. It also guarantees the find below always matches at least one record.</Text>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[0]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$sortOrder</Name>
+  </Step>
+<Step enable="True" id="7" name="New Record/Request">
+    <DisableStepCollapsed state="False"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[$runID]]></Calculation>
+    <Field table="ReportLine" id="1" name="RunID"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[$sortOrder]]></Calculation>
+    <Field table="ReportLine" id="2" name="SortOrder"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA["header"]]></Calculation>
+    <Field table="ReportLine" id="3" name="RowType"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[0]]></Calculation>
+    <Field table="ReportLine" id="4" name="IndentLevel"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA["CC Reimbursement Reconciliation" &
+If ( not IsEmpty ( $jsError ) ; "     *** ERROR: " & $jsError & " ***" ; "" )]]></Calculation>
+    <Field table="ReportLine" id="5" name="DisplayLabel"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[$startDate & "  to  " & $endDate]]></Calculation>
+    <Field table="ReportLine" id="6" name="DateOrEpos"/>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[$sortOrder + 1]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$sortOrder</Name>
+  </Step>
+<Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>Skip the body entirely if the engine failed - the header row already reports why.</Text>
+  </Step>
+<Step enable="True" id="68" name="If">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Calculation><![CDATA[IsEmpty ( $jsError )]]></Calculation>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[0]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$i</Name>
+  </Step>
+<Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>--- Level 1: invoices ---</Text>
+  </Step>
+<Step enable="True" id="71" name="Loop">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <FlushType value="Always"/>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[JSONGetElement ( $report ; "invoices[" & $i & "]" )]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$invoiceJSON</Name>
+  </Step>
+<Step enable="True" id="72" name="Exit Loop If">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[IsEmpty ( $invoiceJSON ) or $invoiceJSON = "?"]]></Calculation>
+  </Step>
+<Step enable="True" id="7" name="New Record/Request">
+    <DisableStepCollapsed state="False"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[$runID]]></Calculation>
+    <Field table="ReportLine" id="1" name="RunID"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[$sortOrder]]></Calculation>
+    <Field table="ReportLine" id="2" name="SortOrder"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA["invoice"]]></Calculation>
+    <Field table="ReportLine" id="3" name="RowType"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[0]]></Calculation>
+    <Field table="ReportLine" id="4" name="IndentLevel"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA["CC Invoice # " & JSONGetElement ( $invoiceJSON ; "refdocNo" )]]></Calculation>
+    <Field table="ReportLine" id="5" name="DisplayLabel"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[Let ( d = JSONGetElement ( $invoiceJSON ; "invoiceDate" ) ; If ( d = "null" or d = "?" ; "" ; d ) )]]></Calculation>
+    <Field table="ReportLine" id="24" name="ProductOrDate"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[JSONGetElement ( $invoiceJSON ; "txnCount" )]]></Calculation>
+    <Field table="ReportLine" id="7" name="TxnCount"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[JSONGetElement ( $invoiceJSON ; "gross" )]]></Calculation>
+    <Field table="ReportLine" id="8" name="Gross"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[JSONGetElement ( $invoiceJSON ; "procFee" )]]></Calculation>
+    <Field table="ReportLine" id="9" name="ProcFee"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[JSONGetElement ( $invoiceJSON ; "net" )]]></Calculation>
+    <Field table="ReportLine" id="10" name="Net"/>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[$sortOrder + 1]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$sortOrder</Name>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[0]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$j</Name>
+  </Step>
+<Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>--- Level 2: batches ---</Text>
+  </Step>
+<Step enable="True" id="71" name="Loop">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <FlushType value="Always"/>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[JSONGetElement ( $invoiceJSON ; "batches[" & $j & "]" )]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$batchJSON</Name>
+  </Step>
+<Step enable="True" id="72" name="Exit Loop If">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[IsEmpty ( $batchJSON ) or $batchJSON = "?"]]></Calculation>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[Let ( v = JSONGetElement ( $batchJSON ; "allMatched" ) ; If ( v = "true" or v = 1 ; 1 ; 0 ) )]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$batchMatched</Name>
+  </Step>
+<Step enable="True" id="7" name="New Record/Request">
+    <DisableStepCollapsed state="False"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[$runID]]></Calculation>
+    <Field table="ReportLine" id="1" name="RunID"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[$sortOrder]]></Calculation>
+    <Field table="ReportLine" id="2" name="SortOrder"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA["batch"]]></Calculation>
+    <Field table="ReportLine" id="3" name="RowType"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[1]]></Calculation>
+    <Field table="ReportLine" id="4" name="IndentLevel"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA["Batch # " & JSONGetElement ( $batchJSON ; "batchNo" ) & If ( $batchMatched ; "   " & Char ( 10003 ) & " match" ; "   " & Char ( 10007 ) & " no match" )]]></Calculation>
+    <Field table="ReportLine" id="5" name="DisplayLabel"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[Left ( JSONGetElement ( $batchJSON ; "batchDate" ) ; 10 )]]></Calculation>
+    <Field table="ReportLine" id="24" name="ProductOrDate"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[JSONGetElement ( $batchJSON ; "epos" )]]></Calculation>
+    <Field table="ReportLine" id="6" name="DateOrEpos"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[JSONGetElement ( $batchJSON ; "txnCount" )]]></Calculation>
+    <Field table="ReportLine" id="7" name="TxnCount"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[JSONGetElement ( $batchJSON ; "gross" )]]></Calculation>
+    <Field table="ReportLine" id="8" name="Gross"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[JSONGetElement ( $batchJSON ; "procFee" )]]></Calculation>
+    <Field table="ReportLine" id="9" name="ProcFee"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[JSONGetElement ( $batchJSON ; "net" )]]></Calculation>
+    <Field table="ReportLine" id="10" name="Net"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[$batchMatched]]></Calculation>
+    <Field table="ReportLine" id="12" name="Matched"/>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[$sortOrder + 1]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$sortOrder</Name>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[0]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$k</Name>
+  </Step>
+<Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>--- Level 3: card types ---</Text>
+  </Step>
+<Step enable="True" id="71" name="Loop">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <FlushType value="Always"/>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[JSONGetElement ( $batchJSON ; "cards[" & $k & "]" )]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$cardJSON</Name>
+  </Step>
+<Step enable="True" id="72" name="Exit Loop If">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[IsEmpty ( $cardJSON ) or $cardJSON = "?"]]></Calculation>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[Let ( v = JSONGetElement ( $cardJSON ; "matched" ) ; If ( v = "true" or v = 1 ; 1 ; 0 ) )]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$cardMatched</Name>
+  </Step>
+<Step enable="True" id="7" name="New Record/Request">
+    <DisableStepCollapsed state="False"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[$runID]]></Calculation>
+    <Field table="ReportLine" id="1" name="RunID"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[$sortOrder]]></Calculation>
+    <Field table="ReportLine" id="2" name="SortOrder"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA["card"]]></Calculation>
+    <Field table="ReportLine" id="3" name="RowType"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[2]]></Calculation>
+    <Field table="ReportLine" id="4" name="IndentLevel"/>
+  </Step>
+<Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>On a mismatch, spell out expected vs found so the discrepancy is legible on the report itself, not just a colour.</Text>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[JSONGetElement ( $cardJSON ; "cardType" ) &
+If ( $cardMatched ; "" ;
+  "   " & Char ( 10007 ) & " expected " & JSONGetElement ( $cardJSON ; "saleCount" ) & " / $" & JSONGetElement ( $cardJSON ; "gross" ) &
+  "   found " & JSONGetElement ( $cardJSON ; "actualCount" ) & " / $" & JSONGetElement ( $cardJSON ; "actualGross" )
+)]]></Calculation>
+    <Field table="ReportLine" id="5" name="DisplayLabel"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[JSONGetElement ( $cardJSON ; "saleCount" )]]></Calculation>
+    <Field table="ReportLine" id="7" name="TxnCount"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[JSONGetElement ( $cardJSON ; "gross" )]]></Calculation>
+    <Field table="ReportLine" id="8" name="Gross"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[JSONGetElement ( $cardJSON ; "procFee" )]]></Calculation>
+    <Field table="ReportLine" id="9" name="ProcFee"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[JSONGetElement ( $cardJSON ; "net" )]]></Calculation>
+    <Field table="ReportLine" id="10" name="Net"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[$cardMatched]]></Calculation>
+    <Field table="ReportLine" id="12" name="Matched"/>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[$sortOrder + 1]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$sortOrder</Name>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[0]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$m</Name>
+  </Step>
+<Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>--- Level 4: individual transactions ---</Text>
+  </Step>
+<Step enable="True" id="71" name="Loop">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <FlushType value="Always"/>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[JSONGetElement ( $cardJSON ; "transactions[" & $m & "]" )]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$txnJSON</Name>
+  </Step>
+<Step enable="True" id="72" name="Exit Loop If">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[IsEmpty ( $txnJSON ) or $txnJSON = "?"]]></Calculation>
+  </Step>
+<Step enable="True" id="7" name="New Record/Request">
+    <DisableStepCollapsed state="False"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[$runID]]></Calculation>
+    <Field table="ReportLine" id="1" name="RunID"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[$sortOrder]]></Calculation>
+    <Field table="ReportLine" id="2" name="SortOrder"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA["transaction"]]></Calculation>
+    <Field table="ReportLine" id="3" name="RowType"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[3]]></Calculation>
+    <Field table="ReportLine" id="4" name="IndentLevel"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[JSONGetElement ( $txnJSON ; "transDate" ) & "   " & JSONGetElement ( $txnJSON ; "invoiceNbr" )]]></Calculation>
+    <Field table="ReportLine" id="5" name="DisplayLabel"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[JSONGetElement ( $txnJSON ; "product" )]]></Calculation>
+    <Field table="ReportLine" id="24" name="ProductOrDate"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[Let ( t = JSONGetElement ( $txnJSON ; "aviationTail" ) ; If ( IsEmpty ( t ) ; Char ( 8212 ) ; t ) )]]></Calculation>
+    <Field table="ReportLine" id="6" name="DateOrEpos"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[JSONGetElement ( $txnJSON ; "transAmt" )]]></Calculation>
+    <Field table="ReportLine" id="8" name="Gross"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[JSONGetElement ( $txnJSON ; "chargesFees" )]]></Calculation>
+    <Field table="ReportLine" id="9" name="ProcFee"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[JSONGetElement ( $txnJSON ; "customerNet" )]]></Calculation>
+    <Field table="ReportLine" id="10" name="Net"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[Let ( g = JSONGetElement ( $txnJSON ; "gallons" ) ;
+  If ( IsEmpty ( g ) or g = "null" or g = "?" ; "" ; g & " gal" )
+)]]></Calculation>
+    <Field table="ReportLine" id="11" name="GallonsNote"/>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[$sortOrder + 1]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$sortOrder</Name>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[$m + 1]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$m</Name>
+  </Step>
+<Step enable="True" id="73" name="End Loop">
+    <DisableStepCollapsed state="False"/>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[$k + 1]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$k</Name>
+  </Step>
+<Step enable="True" id="73" name="End Loop">
+    <DisableStepCollapsed state="False"/>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[$j + 1]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$j</Name>
+  </Step>
+<Step enable="True" id="73" name="End Loop">
+    <DisableStepCollapsed state="False"/>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[$i + 1]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$i</Name>
+  </Step>
+<Step enable="True" id="73" name="End Loop">
+    <DisableStepCollapsed state="False"/>
+  </Step>
+<Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>--- Grand total row ---</Text>
+  </Step>
+<Step enable="True" id="7" name="New Record/Request">
+    <DisableStepCollapsed state="False"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[$runID]]></Calculation>
+    <Field table="ReportLine" id="1" name="RunID"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[$sortOrder]]></Calculation>
+    <Field table="ReportLine" id="2" name="SortOrder"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA["grandtotal"]]></Calculation>
+    <Field table="ReportLine" id="3" name="RowType"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[0]]></Calculation>
+    <Field table="ReportLine" id="4" name="IndentLevel"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA["Grand Total     matched card rows: " & JSONGetElement ( $report ; "grandTotal.matchedCount" )]]></Calculation>
+    <Field table="ReportLine" id="5" name="DisplayLabel"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[JSONGetElement ( $report ; "grandTotal.txnCount" )]]></Calculation>
+    <Field table="ReportLine" id="7" name="TxnCount"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[JSONGetElement ( $report ; "grandTotal.gross" )]]></Calculation>
+    <Field table="ReportLine" id="8" name="Gross"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[JSONGetElement ( $report ; "grandTotal.procFee" )]]></Calculation>
+    <Field table="ReportLine" id="9" name="ProcFee"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[JSONGetElement ( $report ; "grandTotal.net" )]]></Calculation>
+    <Field table="ReportLine" id="10" name="Net"/>
+  </Step>
+<Step enable="True" id="70" name="End If">
+    <DisableStepCollapsed state="False"/>
+  </Step>
+<Step enable="True" id="75" name="Commit Records/Requests">
+    <NoInteract state="True"/>
+    <Option state="False"/>
+    <ESSForceCommit state="False"/>
+    <DisableStepCollapsed state="False"/>
+  </Step>
+<Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+  </Step>
+<Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>========== PART 3: find this run's rows, sort, export PDF ==========</Text>
+  </Step>
+<Step enable="True" id="22" name="Enter Find Mode">
+    <DisableStepCollapsed state="False"/>
+    <Pause state="False"/>
+    <Restore state="False"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA["==" & $runID]]></Calculation>
+    <Field table="ReportLine" id="1" name="RunID"/>
+  </Step>
+<Step enable="True" id="28" name="Perform Find">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+  </Step>
+<Step enable="True" id="39" name="Sort Records">
+    <NoInteract state="True"/>
+    <DisableStepCollapsed state="False"/>
+    <Restore state="True"/>
+    <SortList BlanksLast="False" Maintain="True" value="True">
+      <Sort type="Ascending">
+        <PrimaryField>
+          <Field table="ReportLine" id="2" name="SortOrder"/>
+        </PrimaryField>
+      </Sort>
+    </SortList>
+  </Step>
+<Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>TODO: adjust output path. filemac: is macOS; use filewin: on Windows, and a server-writable folder when this runs on a schedule.</Text>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[Get ( DesktopPath ) & $airportSlug & "_" & $startDate & "_to_" & $endDate & "_" & Substitute ( $runID ; [ "/" ; "-" ] ; [ ":" ; "-" ] ; [ " " ; "_" ] ) & ".pdf"]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$path</Name>
+  </Step>
+<Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>--- Header values for the report layout. $$ globals because a layout cannot see a script's local variables; the header renders them as &lt;&lt;$$reportAirport&gt;&gt; merge text. ---</Text>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[ExecuteSQL ( "SELECT RecipientsSnapshot FROM ReportRun WHERE RunRecordID = ?" ; "" ; "" ; $paramRunID )]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$recipsRaw</Name>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[$airportName]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$$reportAirport</Name>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[Let ( [ s = $startDate ; e = $endDate ] ;
+  GetAsNumber ( Middle ( s ; 6 ; 2 ) ) & "/" & GetAsNumber ( Middle ( s ; 9 ; 2 ) ) & "/" & Left ( s ; 4 )
+  & "   to   " &
+  GetAsNumber ( Middle ( e ; 6 ; 2 ) ) & "/" & GetAsNumber ( Middle ( e ; 9 ; 2 ) ) & "/" & Left ( e ; 4 )
+)]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$$reportPeriod</Name>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[If ( IsEmpty ( $eposCR ) ; "" ; "EPOS   " & Substitute ( $eposCR ; Char ( 13 ) ; ",   " ) )]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$$reportEpos</Name>
+  </Step>
+<Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[Let ( [ r = If ( Right ( $recipsRaw ; 1 ) = Char ( 13 ) ; Left ( $recipsRaw ; Length ( $recipsRaw ) - 1 ) ; $recipsRaw ) ] ;
+  Substitute ( r ; Char ( 13 ) ; ",  " )
+)]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$$reportRecipients</Name>
+  </Step>
+<Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>--- Render through the formatted report layout, not the data-entry one ---</Text>
+  </Step>
+<Step enable="True" id="6" name="Go to Layout">
+    <DisableStepCollapsed state="False"/>
+    <LayoutDestination value="SelectedLayout"/>
+    <Layout id="16" name="ReportLine - Report"/>
+  </Step>
+  <Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>Landscape is set by the script, not by whatever page setup the machine happens to have. The layout is 767pt wide and portrait Letter is only 612pt, so without this the PROC FEE, NET AMT and GAL columns fall off the page. Printable width here is 734pt.</Text>
+  </Step>
+<Step enable="True" id="42" name="Print Setup">
+    <NoInteract state="True"/>
+    <DisableStepCollapsed state="False"/>
+    <Restore state="True"/>
+    <PageFormat PageOrientation="Landscape" ScaleFactor="1" PrintableHeight="576" PrintableWidth="734" PaperRight="594" PaperBottom="774" PaperLeft="-18" PaperTop="-18">
+    	<PlatformData PlatformType="M_PM">3C3F786D6C2076657273696F6E3D22312E302220656E636F64696E673D225554462D38223F3E0A3C21444F435459504520706C697374205055424C494320222D2F2F4170706C652F2F44544420504C49535420312E302F2F454E222022687474703A2F2F7777772E6170706C652E636F6D2F445444732F50726F70657274794C6973742D312E302E647464223E0A3C706C6973742076657273696F6E3D22312E30223E0A3C646963743E0A093C6B65793E636F6D2E6170706C652E7072696E742E50616765466F726D61742E504D486F72697A6F6E74616C5265733C2F6B65793E0A093C646963743E0A09093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E63726561746F723C2F6B65793E0A09093C737472696E673E636F6D2E6170706C652E6A6F627469636B65743C2F737472696E673E0A09093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E6974656D41727261793C2F6B65793E0A09093C61727261793E0A0909093C646963743E0A090909093C6B65793E636F6D2E6170706C652E7072696E742E50616765466F726D61742E504D486F72697A6F6E74616C5265733C2F6B65793E0A090909093C7265616C3E37323C2F7265616C3E0A090909093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E7374617465466C61673C2F6B65793E0A090909093C696E74656765723E303C2F696E74656765723E0A0909093C2F646963743E0A09093C2F61727261793E0A093C2F646963743E0A093C6B65793E636F6D2E6170706C652E7072696E742E50616765466F726D61742E504D4F7269656E746174696F6E3C2F6B65793E0A093C646963743E0A09093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E63726561746F723C2F6B65793E0A09093C737472696E673E636F6D2E6170706C652E6A6F627469636B65743C2F737472696E673E0A09093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E6974656D41727261793C2F6B65793E0A09093C61727261793E0A0909093C646963743E0A090909093C6B65793E636F6D2E6170706C652E7072696E742E50616765466F726D61742E504D4F7269656E746174696F6E3C2F6B65793E0A090909093C696E74656765723E323C2F696E74656765723E0A090909093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E7374617465466C61673C2F6B65793E0A090909093C696E74656765723E303C2F696E74656765723E0A0909093C2F646963743E0A09093C2F61727261793E0A093C2F646963743E0A093C6B65793E636F6D2E6170706C652E7072696E742E50616765466F726D61742E504D5363616C696E673C2F6B65793E0A093C646963743E0A09093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E63726561746F723C2F6B65793E0A09093C737472696E673E636F6D2E6170706C652E6A6F627469636B65743C2F737472696E673E0A09093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E6974656D41727261793C2F6B65793E0A09093C61727261793E0A0909093C646963743E0A090909093C6B65793E636F6D2E6170706C652E7072696E742E50616765466F726D61742E504D5363616C696E673C2F6B65793E0A090909093C7265616C3E313C2F7265616C3E0A090909093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E7374617465466C61673C2F6B65793E0A090909093C696E74656765723E303C2F696E74656765723E0A0909093C2F646963743E0A09093C2F61727261793E0A093C2F646963743E0A093C6B65793E636F6D2E6170706C652E7072696E742E50616765466F726D61742E504D566572746963616C5265733C2F6B65793E0A093C646963743E0A09093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E63726561746F723C2F6B65793E0A09093C737472696E673E636F6D2E6170706C652E6A6F627469636B65743C2F737472696E673E0A09093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E6974656D41727261793C2F6B65793E0A09093C61727261793E0A0909093C646963743E0A090909093C6B65793E636F6D2E6170706C652E7072696E742E50616765466F726D61742E504D566572746963616C5265733C2F6B65793E0A090909093C7265616C3E37323C2F7265616C3E0A090909093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E7374617465466C61673C2F6B65793E0A090909093C696E74656765723E303C2F696E74656765723E0A0909093C2F646963743E0A09093C2F61727261793E0A093C2F646963743E0A093C6B65793E636F6D2E6170706C652E7072696E742E50616765466F726D61742E504D566572746963616C5363616C696E673C2F6B65793E0A093C646963743E0A09093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E63726561746F723C2F6B65793E0A09093C737472696E673E636F6D2E6170706C652E6A6F627469636B65743C2F737472696E673E0A09093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E6974656D41727261793C2F6B65793E0A09093C61727261793E0A0909093C646963743E0A090909093C6B65793E636F6D2E6170706C652E7072696E742E50616765466F726D61742E504D566572746963616C5363616C696E673C2F6B65793E0A090909093C7265616C3E313C2F7265616C3E0A090909093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E7374617465466C61673C2F6B65793E0A090909093C696E74656765723E303C2F696E74656765723E0A0909093C2F646963743E0A09093C2F61727261793E0A093C2F646963743E0A093C6B65793E636F6D2E6170706C652E7072696E742E7375625469636B65742E70617065725F696E666F5F7469636B65743C2F6B65793E0A093C646963743E0A09093C6B65793E504D5050445061706572436F64654E616D653C2F6B65793E0A09093C646963743E0A0909093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E63726561746F723C2F6B65793E0A0909093C737472696E673E636F6D2E6170706C652E6A6F627469636B65743C2F737472696E673E0A0909093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E6974656D41727261793C2F6B65793E0A0909093C61727261793E0A090909093C646963743E0A09090909093C6B65793E504D5050445061706572436F64654E616D653C2F6B65793E0A09090909093C737472696E673E4C65747465723C2F737472696E673E0A09090909093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E7374617465466C61673C2F6B65793E0A09090909093C696E74656765723E303C2F696E74656765723E0A090909093C2F646963743E0A0909093C2F61727261793E0A09093C2F646963743E0A09093C6B65793E504D5050445472616E736C6174696F6E537472696E6750617065724E616D653C2F6B65793E0A09093C646963743E0A0909093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E63726561746F723C2F6B65793E0A0909093C737472696E673E636F6D2E6170706C652E6A6F627469636B65743C2F737472696E673E0A0909093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E6974656D41727261793C2F6B65793E0A0909093C61727261793E0A090909093C646963743E0A09090909093C6B65793E504D5050445472616E736C6174696F6E537472696E6750617065724E616D653C2F6B65793E0A09090909093C737472696E673E5553204C65747465723C2F737472696E673E0A09090909093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E7374617465466C61673C2F6B65793E0A09090909093C696E74656765723E303C2F696E74656765723E0A090909093C2F646963743E0A0909093C2F61727261793E0A09093C2F646963743E0A09093C6B65793E504D54696F676150617065724E616D653C2F6B65793E0A09093C646963743E0A0909093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E63726561746F723C2F6B65793E0A0909093C737472696E673E636F6D2E6170706C652E6A6F627469636B65743C2F737472696E673E0A0909093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E6974656D41727261793C2F6B65793E0A0909093C61727261793E0A090909093C646963743E0A09090909093C6B65793E504D54696F676150617065724E616D653C2F6B65793E0A09090909093C737472696E673E6E612D6C65747465723C2F737472696E673E0A09090909093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E7374617465466C61673C2F6B65793E0A09090909093C696E74656765723E303C2F696E74656765723E0A090909093C2F646963743E0A0909093C2F61727261793E0A09093C2F646963743E0A09093C6B65793E636F6D2E6170706C652E7072696E742E50616765466F726D61742E504D41646A757374656450616765526563743C2F6B65793E0A09093C646963743E0A0909093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E63726561746F723C2F6B65793E0A0909093C737472696E673E636F6D2E6170706C652E6A6F627469636B65743C2F737472696E673E0A0909093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E6974656D41727261793C2F6B65793E0A0909093C61727261793E0A090909093C646963743E0A09090909093C6B65793E636F6D2E6170706C652E7072696E742E50616765466F726D61742E504D41646A757374656450616765526563743C2F6B65793E0A09090909093C61727261793E0A0909090909093C696E74656765723E303C2F696E74656765723E0A0909090909093C696E74656765723E303C2F696E74656765723E0A0909090909093C7265616C3E3537363C2F7265616C3E0A0909090909093C7265616C3E3733343C2F7265616C3E0A09090909093C2F61727261793E0A09090909093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E7374617465466C61673C2F6B65793E0A09090909093C696E74656765723E303C2F696E74656765723E0A090909093C2F646963743E0A0909093C2F61727261793E0A09093C2F646963743E0A09093C6B65793E636F6D2E6170706C652E7072696E742E50616765466F726D61742E504D41646A75737465645061706572526563743C2F6B65793E0A09093C646963743E0A0909093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E63726561746F723C2F6B65793E0A0909093C737472696E673E636F6D2E6170706C652E6A6F627469636B65743C2F737472696E673E0A0909093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E6974656D41727261793C2F6B65793E0A0909093C61727261793E0A090909093C646963743E0A09090909093C6B65793E636F6D2E6170706C652E7072696E742E50616765466F726D61742E504D41646A75737465645061706572526563743C2F6B65793E0A09090909093C61727261793E0A0909090909093C7265616C3E2D31383C2F7265616C3E0A0909090909093C7265616C3E2D34303C2F7265616C3E0A0909090909093C7265616C3E3539343C2F7265616C3E0A0909090909093C7265616C3E3735323C2F7265616C3E0A09090909093C2F61727261793E0A09090909093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E7374617465466C61673C2F6B65793E0A09090909093C696E74656765723E303C2F696E74656765723E0A090909093C2F646963743E0A0909093C2F61727261793E0A09093C2F646963743E0A09093C6B65793E636F6D2E6170706C652E7072696E742E5061706572496E666F2E504D505044506170657244696D656E73696F6E3C2F6B65793E0A09093C646963743E0A0909093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E63726561746F723C2F6B65793E0A0909093C737472696E673E636F6D2E6170706C652E6A6F627469636B65743C2F737472696E673E0A0909093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E6974656D41727261793C2F6B65793E0A0909093C61727261793E0A090909093C646963743E0A09090909093C6B65793E636F6D2E6170706C652E7072696E742E5061706572496E666F2E504D505044506170657244696D656E73696F6E3C2F6B65793E0A09090909093C61727261793E0A0909090909093C696E74656765723E303C2F696E74656765723E0A0909090909093C696E74656765723E303C2F696E74656765723E0A0909090909093C7265616C3E3631323C2F7265616C3E0A0909090909093C7265616C3E3739323C2F7265616C3E0A09090909093C2F61727261793E0A09090909093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E7374617465466C61673C2F6B65793E0A09090909093C696E74656765723E303C2F696E74656765723E0A090909093C2F646963743E0A0909093C2F61727261793E0A09093C2F646963743E0A09093C6B65793E636F6D2E6170706C652E7072696E742E5061706572496E666F2E504D50617065724E616D653C2F6B65793E0A09093C646963743E0A0909093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E63726561746F723C2F6B65793E0A0909093C737472696E673E636F6D2E6170706C652E6A6F627469636B65743C2F737472696E673E0A0909093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E6974656D41727261793C2F6B65793E0A0909093C61727261793E0A090909093C646963743E0A09090909093C6B65793E636F6D2E6170706C652E7072696E742E5061706572496E666F2E504D50617065724E616D653C2F6B65793E0A09090909093C737472696E673E6E612D6C65747465723C2F737472696E673E0A09090909093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E7374617465466C61673C2F6B65793E0A09090909093C696E74656765723E303C2F696E74656765723E0A090909093C2F646963743E0A0909093C2F61727261793E0A09093C2F646963743E0A09093C6B65793E636F6D2E6170706C652E7072696E742E5061706572496E666F2E504D556E61646A757374656450616765526563743C2F6B65793E0A09093C646963743E0A0909093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E63726561746F723C2F6B65793E0A0909093C737472696E673E636F6D2E6170706C652E6A6F627469636B65743C2F737472696E673E0A0909093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E6974656D41727261793C2F6B65793E0A0909093C61727261793E0A090909093C646963743E0A09090909093C6B65793E636F6D2E6170706C652E7072696E742E5061706572496E666F2E504D556E61646A757374656450616765526563743C2F6B65793E0A09090909093C61727261793E0A0909090909093C696E74656765723E303C2F696E74656765723E0A0909090909093C696E74656765723E303C2F696E74656765723E0A0909090909093C7265616C3E3733343C2F7265616C3E0A0909090909093C7265616C3E3537363C2F7265616C3E0A09090909093C2F61727261793E0A09090909093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E7374617465466C61673C2F6B65793E0A09090909093C696E74656765723E303C2F696E74656765723E0A090909093C2F646963743E0A0909093C2F61727261793E0A09093C2F646963743E0A09093C6B65793E636F6D2E6170706C652E7072696E742E5061706572496E666F2E504D556E61646A75737465645061706572526563743C2F6B65793E0A09093C646963743E0A0909093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E63726561746F723C2F6B65793E0A0909093C737472696E673E636F6D2E6170706C652E6A6F627469636B65743C2F737472696E673E0A0909093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E6974656D41727261793C2F6B65793E0A0909093C61727261793E0A090909093C646963743E0A09090909093C6B65793E636F6D2E6170706C652E7072696E742E5061706572496E666F2E504D556E61646A75737465645061706572526563743C2F6B65793E0A09090909093C61727261793E0A0909090909093C7265616C3E2D31383C2F7265616C3E0A0909090909093C7265616C3E2D31383C2F7265616C3E0A0909090909093C7265616C3E3737343C2F7265616C3E0A0909090909093C7265616C3E3539343C2F7265616C3E0A09090909093C2F61727261793E0A09090909093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E7374617465466C61673C2F6B65793E0A09090909093C696E74656765723E303C2F696E74656765723E0A090909093C2F646963743E0A0909093C2F61727261793E0A09093C2F646963743E0A09093C6B65793E636F6D2E6170706C652E7072696E742E5061706572496E666F2E7070642E504D50617065724E616D653C2F6B65793E0A09093C646963743E0A0909093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E63726561746F723C2F6B65793E0A0909093C737472696E673E636F6D2E6170706C652E6A6F627469636B65743C2F737472696E673E0A0909093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E6974656D41727261793C2F6B65793E0A0909093C61727261793E0A090909093C646963743E0A09090909093C6B65793E636F6D2E6170706C652E7072696E742E5061706572496E666F2E7070642E504D50617065724E616D653C2F6B65793E0A09090909093C737472696E673E4C65747465723C2F737472696E673E0A09090909093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E7374617465466C61673C2F6B65793E0A09090909093C696E74656765723E303C2F696E74656765723E0A090909093C2F646963743E0A0909093C2F61727261793E0A09093C2F646963743E0A09093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E41504956657273696F6E3C2F6B65793E0A09093C737472696E673E30302E32303C2F737472696E673E0A09093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E747970653C2F6B65793E0A09093C737472696E673E636F6D2E6170706C652E7072696E742E5061706572496E666F5469636B65743C2F737472696E673E0A093C2F646963743E0A093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E41504956657273696F6E3C2F6B65793E0A093C737472696E673E30302E32303C2F737472696E673E0A093C6B65793E636F6D2E6170706C652E7072696E742E7469636B65742E747970653C2F6B65793E0A093C737472696E673E636F6D2E6170706C652E7072696E742E50616765466F726D61745469636B65743C2F737472696E673E0A3C2F646963743E0A3C2F706C6973743E0A</PlatformData>
+    	<PlatformData PlatformType="MMod">023F800000C1900000C190000044148000444180004437800044100000</PlatformData>
+    	<PlatformData PlatformType="MMod">023F800000C1900000C190000044148000444180004437800044100000</PlatformData>
+    </PageFormat>
+  </Step>
+<Step enable="True" id="144" name="Save Records as PDF">
+    <NoInteract state="True"/>
+    <Option state="False"/>
+    <CreateDirectories state="True"/>
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <AutoOpen state="False"/>
+    <CreateEmail state="False"/>
+    <UniversalPathList>$path</UniversalPathList>
+    <PDFOptions source="RecordsBeingBrowsed">
+      <PDFSaveType>File</PDFSaveType>
+      <Document>
+        <Pages AllPages="True">
+          <NumberFrom>
+            <Calculation><![CDATA[1]]></Calculation>
+          </NumberFrom>
+          <PageRange>
+            <From>
+              <Calculation><![CDATA[1]]></Calculation>
+            </From>
+            <To>
+              <Calculation><![CDATA[1]]></Calculation>
+            </To>
+          </PageRange>
+        </Pages>
+      </Document>
+      <Security allowScreenReader="True" enableCopying="True" controlEditing="AnyExceptExtractingPages" controlPrinting="HighResolution" requireControlEditPassword="False" requireOpenPassword="False"/>
+      <View magnification="100" pageLayout="SinglePage" show="PagesPanelAndPage"/>
+    </PDFOptions>
+  </Step>
+<Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>Empty result = success. On failure the error text is returned to the caller / server schedule log, and also appears in the PDF header row.</Text>
+  </Step>
+<Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>--- Record the result on the ReportRun so the queue shows it as generated ---</Text>
+  </Step>
+<Step enable="True" id="6" name="Go to Layout">
+    <DisableStepCollapsed state="False"/>
+    <LayoutDestination value="SelectedLayout"/>
+    <Layout id="36" name="ReportRun"/>
+  </Step>
+<Step enable="True" id="28" name="Perform Find">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="True"/>
+    <Query>
+      <RequestRow operation="Include">
+        <Criteria>
+          <Field table="ReportRun" id="31" name="RunRecordID"/>
+          <Text>==$paramRunID</Text>
+        </Criteria>
+      </RequestRow>
+    </Query>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[$path]]></Calculation>
+    <Field table="ReportRun" id="34" name="PDFPath"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[If ( IsEmpty ( $jsError ) ; "Generated" ; "Error" )]]></Calculation>
+    <Field table="ReportRun" id="35" name="Status"/>
+  </Step>
+<Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[Get ( CurrentTimestamp )]]></Calculation>
+    <Field table="ReportRun" id="33" name="DateGenerated"/>
+  </Step>
+<Step enable="True" id="6" name="Go to Layout">
+    <DisableStepCollapsed state="False"/>
+    <LayoutDestination value="SelectedLayout"/>
+    <Layout id="39" name="Report Queue"/>
+  </Step>
+<Step enable="True" id="103" name="Exit Script">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[$jsError]]></Calculation>
+  </Step>
+</fmxmlsnippet>

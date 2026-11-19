@@ -1,0 +1,182 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<fmxmlsnippet type="FMObjectList">
+  <Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>--- Invoice dates, and the end-of-period bound both pulls use ---</Text>
+  </Step>
+  <Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>dBatchDate and dPostDate are TEXT fields holding "2026-06-28T00:00:00", so SQL compares them as strings. A bare end bound of "2026-06-28" sorts BEFORE "2026-06-28T00:00:00", which silently dropped the whole last day of every report: measured on live data, BETWEEN "2026-06-22" AND "2026-06-28" returned 421 rows where the widened bound returns 481, and the 60 missing rows are exactly the ones dated 2026-06-28. Appending a time to the end bound fixes it, and it still works for any value stored as a bare date.</Text>
+  </Step>
+  <Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[$endDate & "T23:59:59"]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$endDateSQL</Name>
+  </Step>
+  <Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>The real invoice date, keyed by invoice. DISTINCT because CCReimbursementPull holds 251 rows across only 207 invoices; the extras are duplicates, and it was verified that no invoice carries two different dPostDates, so one date per invoice is unambiguous. Those duplicates are also why this is a separate pull rather than a join onto the reimbursement rows, which would fan them out.</Text>
+  </Step>
+  <Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[ExecuteSQL (
+  "SELECT DISTINCT cRefdocNo, dPostDate
+   FROM CCReimbursementPull
+   WHERE dPostDate BETWEEN ? AND ?" ;
+  $fieldSep ; Char ( 13 ) ;
+  $startDate ; $endDateSQL
+)]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$invDateRows</Name>
+  </Step>
+  <Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>Sent as an array of objects, not as an object keyed by invoice number. Keying JSONSetElement on a refdoc like "2627124007" means handing FileMaker's JSON path parser a bare numeric-looking key. The engine accepts either shape and normalises.</Text>
+  </Step>
+  <Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA["[]"]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$invoiceDatesJSON</Name>
+  </Step>
+  <Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$k</Name>
+  </Step>
+  <Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[0]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$n</Name>
+  </Step>
+  <Step enable="True" id="71" name="Loop">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <FlushType value="Always"/>
+  </Step>
+  <Step enable="True" id="72" name="Exit Loop If">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[$k > ValueCount ( $invDateRows )]]></Calculation>
+  </Step>
+  <Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[Substitute ( GetValue ( $invDateRows ; $k ) ; $fieldSep ; Char ( 13 ) )]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$irow</Name>
+  </Step>
+  <Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>The Char(13)/Char(10) stripping is not defensive padding: ExecuteSQL in this file returns some text columns with a stray trailing carriage return baked into the value, inconsistently by column. Left(...;10) then trims "2026-06-23T00:00:00" down to the date the report prints.</Text>
+  </Step>
+  <Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[Trim ( Substitute ( GetValue ( $irow ; 1 ) ; [ Char ( 13 ) ; "" ] ; [ Char ( 10 ) ; "" ] ) )]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$iref</Name>
+  </Step>
+  <Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[Left ( Trim ( Substitute ( GetValue ( $irow ; 2 ) ; [ Char ( 13 ) ; "" ] ; [ Char ( 10 ) ; "" ] ) ) ; 10 )]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$idate</Name>
+  </Step>
+  <Step enable="True" id="68" name="If">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Calculation><![CDATA[not IsEmpty ( $iref ) and not IsEmpty ( $idate )]]></Calculation>
+  </Step>
+  <Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[JSONSetElement ( "{}" ;
+  [ "refdocNo"    ; $iref  ; JSONString ] ;
+  [ "invoiceDate" ; $idate ; JSONString ]
+)]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$irowObj</Name>
+  </Step>
+  <Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[JSONSetElement ( $invoiceDatesJSON ; "[" & $n & "]" ; $irowObj ; JSONObject )]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$invoiceDatesJSON</Name>
+  </Step>
+  <Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>$n advances only on an appended row, while $k walks every row. Reusing $k as the array index would leave a hole in the array the moment a row was skipped.</Text>
+  </Step>
+  <Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[$n + 1]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$n</Name>
+  </Step>
+  <Step enable="True" id="70" name="End If">
+    <DisableStepCollapsed state="False"/>
+  </Step>
+  <Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[$k + 1]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$k</Name>
+  </Step>
+  <Step enable="True" id="73" name="End Loop">
+    <DisableStepCollapsed state="False"/>
+  </Step>
+</fmxmlsnippet>

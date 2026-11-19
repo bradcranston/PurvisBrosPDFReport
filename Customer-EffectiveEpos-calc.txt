@@ -1,0 +1,20 @@
+// Customer::EffectiveEpos  (Calculation, Text result, stored)
+// 10/28/26 bc: keep only the leading run of digits, after trimming. The old
+// version only dropped a trailing "A", so three records slipped through and
+// their airports' reports silently lost that EPOS:
+//   AirportID 34  " 9910235135A"    leading space
+//   AirportID 8   "9910234823A- QT" note typed after the number
+//   AirportID 59  "9910232884A "    trailing space, so the "A" was not last
+// Every EPOS in the file is all digits plus at most that trailing "A", so the
+// leading digits are the number; anything after them is a suffix or a note.
+Let ( [
+  newE = Trim ( NEW EPOS ) ;
+  raw  = Trim ( If ( not IsEmpty ( newE ) and newE ≠ "NEW" ; newE ; OLD EPOS ) )
+] ;
+  While (
+    [ i = 1 ] ;
+    i ≤ Length ( raw ) and Position ( "0123456789" ; Middle ( raw ; i ; 1 ) ; 1 ; 1 ) > 0 ;
+    [ i = i + 1 ] ;
+    Left ( raw ; i - 1 )
+  )
+)

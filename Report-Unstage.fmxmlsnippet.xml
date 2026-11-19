@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<fmxmlsnippet type="FMObjectList">
+  <Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>Report - Unstage: called from the Remove from queue button. Parameter: {"runID":"N"}. Offers both ways out rather than choosing one for the user: mark the run Cancelled and keep it in the list, or delete it outright.</Text>
+  </Step>
+  <Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>Marking cancelled keeps the audit trail of what had been cued and which recipients were snapshotted at the time, which is worth having when someone asks later why a report never went out. Deleting is for the ordinary case of a run cued by mistake, where that history is just noise.</Text>
+  </Step>
+  <Step enable="True" id="86" name="Set Error Capture">
+    <Set state="True"/>
+    <DisableStepCollapsed state="False"/>
+  </Step>
+  <Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[JSONGetElement ( Get ( ScriptParameter ) ; "runID" )]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$runID</Name>
+  </Step>
+  <Step enable="True" id="6" name="Go to Layout">
+    <DisableStepCollapsed state="False"/>
+    <LayoutDestination value="SelectedLayout"/>
+    <Layout id="0" name="ReportRun"></Layout>
+    <Animation value=""/>
+  </Step>
+  <Step enable="True" id="28" name="Perform Find">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="True"/>
+    <Query>
+      <RequestRow operation="Include">
+        <Criteria>
+          <Field table="ReportRun" id="0" name="RunRecordID"/>
+          <Text>==$runID</Text>
+        </Criteria>
+      </RequestRow>
+    </Query>
+  </Step>
+  <Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>Bail out before the dialog if the run has already gone, rather than asking the user how to remove something that is not there. Deleting on an empty found set would throw, and marking cancelled would write onto whatever record happened to be current.</Text>
+  </Step>
+  <Step enable="True" id="68" name="If">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Calculation><![CDATA[Get ( FoundCount ) = 0]]></Calculation>
+  </Step>
+  <Step enable="True" id="6" name="Go to Layout">
+    <DisableStepCollapsed state="False"/>
+    <LayoutDestination value="SelectedLayout"/>
+    <Layout id="0" name="Report Queue"></Layout>
+    <Animation value=""/>
+  </Step>
+  <Step enable="True" id="103" name="Exit Script">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA["not found"]]></Calculation>
+  </Step>
+  <Step enable="True" id="70" name="End If">
+    <DisableStepCollapsed state="False"/>
+  </Step>
+  <Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>Cancel is button 1 because button 1 is FileMaker's default, so Return does nothing destructive. Delete is button 3, furthest from that default. The web viewer no longer puts up its own confirm before calling this, since this dialog is the confirmation.</Text>
+  </Step>
+  <Step enable="True" id="87" name="Show Custom Dialog">
+    <DisableStepCollapsed state="False"/>
+    <Title>
+      <Calculation><![CDATA["Remove this report?"]]></Calculation>
+    </Title>
+    <Message>
+      <Calculation><![CDATA["Mark cancelled keeps the run in the list with a cancelled badge, so there is still a record that it was cued." &
+Char ( 13 ) & Char ( 13 ) &
+"Delete removes it from the queue completely. That cannot be undone."]]></Calculation>
+    </Message>
+    <Buttons>
+      <Button CommitState="True">
+        <Calculation><![CDATA["Cancel"]]></Calculation>
+      </Button>
+      <Button CommitState="True">
+        <Calculation><![CDATA["Mark cancelled"]]></Calculation>
+      </Button>
+      <Button CommitState="True">
+        <Calculation><![CDATA["Delete"]]></Calculation>
+      </Button>
+    </Buttons>
+  </Step>
+  <Step enable="True" id="141" name="Set Variable">
+    <DisableStepCollapsed state="False"/>
+    <Value>
+      <Calculation><![CDATA[Get ( LastMessageChoice )]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$choice</Name>
+  </Step>
+  <Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>Captured into a variable because Get ( LastMessageChoice ) is read twice below, and reading it after any later dialog would return that one's answer instead.</Text>
+  </Step>
+  <Step enable="True" id="68" name="If">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Calculation><![CDATA[$choice = 2]]></Calculation>
+  </Step>
+  <Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA["Cancelled"]]></Calculation>
+    <Field table="ReportRun" id="0" name="Status"/>
+  </Step>
+  <Step enable="True" id="70" name="End If">
+    <DisableStepCollapsed state="False"/>
+  </Step>
+  <Step enable="True" id="68" name="If">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Calculation><![CDATA[$choice = 3]]></Calculation>
+  </Step>
+  <Step enable="True" id="9" name="Delete Record/Request">
+    <NoInteract state="True"/>
+    <DisableStepCollapsed state="False"/>
+  </Step>
+  <Step enable="True" id="70" name="End If">
+    <DisableStepCollapsed state="False"/>
+  </Step>
+  <Step enable="True" id="89" name="# (comment)">
+    <DisableStepCollapsed state="False"/>
+    <Restore state="False"/>
+    <Text>Deselect and rebuild the viewer. Two writes are needed rather than one: setting the global to the value it already holds is optimised away and the page would keep showing the run as selected. This runs whatever the choice was, so a plain Cancel simply redraws the same list.</Text>
+  </Step>
+  <Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[0]]></Calculation>
+    <Field table="ReportRun" id="0" name="gSelectedRunID"/>
+  </Step>
+  <Step enable="True" id="76" name="Set Field">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[""]]></Calculation>
+    <Field table="ReportRun" id="0" name="gSelectedRunID"/>
+  </Step>
+  <Step enable="True" id="6" name="Go to Layout">
+    <DisableStepCollapsed state="False"/>
+    <LayoutDestination value="SelectedLayout"/>
+    <Layout id="0" name="Report Queue"></Layout>
+    <Animation value=""/>
+  </Step>
+  <Step enable="True" id="80" name="Refresh Window">
+    <Option state="True"/>
+    <FlushSQLData state="True"/>
+    <DisableStepCollapsed state="False"/>
+  </Step>
+  <Step enable="True" id="103" name="Exit Script">
+    <DisableStepCollapsed state="False"/>
+    <Calculation><![CDATA[$choice]]></Calculation>
+  </Step>
+</fmxmlsnippet>

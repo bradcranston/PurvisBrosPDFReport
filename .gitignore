@@ -1,0 +1,7 @@
+node_modules
+*.fmp12
+.DS_Store
+Recover.log
+.env
+.env.*
+.parcel-cache

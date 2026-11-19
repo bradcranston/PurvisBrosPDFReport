@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<fmxmlsnippet type="FMObjectList">
+  <Step enable="True" id="89" name="# (comment)">
+    <Restore state="False"/>
+    <Text>Airport - Cue Reports — called from the Airport List web viewer. Parameter: {"airportIDs":["1","29",...],"start":"YYYY-MM-DD","end":"YYYY-MM-DD"}. Stages one ReportRun per airport with Status="Staged" and the chosen report period; does not generate PDFs.</Text>
+  </Step>
+  <Step enable="True" id="89" name="# (comment)">
+    <Restore state="False"/>
+    <Text>10/28/26 bc: period is now picked once on the Airport List and stamped on every run, instead of being set run by run in the Report Queue.</Text>
+  </Step>
+  <Step enable="True" id="141" name="Set Variable">
+    <Value>
+      <Calculation><![CDATA[Get ( ScriptParameter )]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$json</Name>
+  </Step>
+  <Step enable="True" id="141" name="Set Variable">
+    <Value>
+      <Calculation><![CDATA[JSONListValues ( $json ; "airportIDs" )]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$ids</Name>
+  </Step>
+  <Step enable="True" id="141" name="Set Variable">
+    <Value>
+      <Calculation><![CDATA[Let ( s = JSONGetElement ( $json ; "start" ) ; If ( Length ( s ) < 10 ; "" ;
+  Date ( Middle ( s ; 6 ; 2 ) ; Middle ( s ; 9 ; 2 ) ; Left ( s ; 4 ) ) ) )]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$start</Name>
+  </Step>
+  <Step enable="True" id="141" name="Set Variable">
+    <Value>
+      <Calculation><![CDATA[Let ( s = JSONGetElement ( $json ; "end" ) ; If ( Length ( s ) < 10 ; "" ;
+  Date ( Middle ( s ; 6 ; 2 ) ; Middle ( s ; 9 ; 2 ) ; Left ( s ; 4 ) ) ) )]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$end</Name>
+  </Step>
+  <Step enable="True" id="141" name="Set Variable">
+    <Value>
+      <Calculation><![CDATA[0]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$i</Name>
+  </Step>
+  <Step enable="True" id="141" name="Set Variable">
+    <Value>
+      <Calculation><![CDATA[Get ( CurrentTimestamp )]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$now</Name>
+  </Step>
+  <Step enable="True" id="89" name="# (comment)">
+    <Restore state="False"/>
+    <Text>Carry the period back to the Dashboard so the two stay in step for the rest of the session. Only when both dates came through: a call without them (an older page) leaves the Dashboard alone.</Text>
+  </Step>
+  <Step enable="True" id="68" name="If">
+    <Restore state="False"/>
+    <Calculation><![CDATA[not IsEmpty ( $start ) and not IsEmpty ( $end )]]></Calculation>
+  </Step>
+  <Step enable="True" id="76" name="Set Field">
+    <Calculation><![CDATA[$start]]></Calculation>
+    <Field table="TransactionFile" id="0" name="gStartDate"/>
+  </Step>
+  <Step enable="True" id="76" name="Set Field">
+    <Calculation><![CDATA[$end]]></Calculation>
+    <Field table="TransactionFile" id="0" name="gEndDate"/>
+  </Step>
+  <Step enable="True" id="70" name="End If">
+  </Step>
+  <Step enable="True" id="89" name="# (comment)">
+    <Restore state="False"/>
+    <Text>--- Create one staged ReportRun per selected airport ---</Text>
+  </Step>
+  <Step enable="True" id="6" name="Go to Layout">
+    <LayoutDestination value="SelectedLayout"/>
+    <Layout id="0" name="ReportRun"></Layout>
+    <Animation value=""/>
+  </Step>
+  <Step enable="True" id="71" name="Loop">
+    <Restore state="False"/>
+    <FlushType value="Always"/>
+  </Step>
+  <Step enable="True" id="72" name="Exit Loop If">
+    <Calculation><![CDATA[$i >= ValueCount ( $ids )]]></Calculation>
+  </Step>
+  <Step enable="True" id="141" name="Set Variable">
+    <Value>
+      <Calculation><![CDATA[$i + 1]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$i</Name>
+  </Step>
+  <Step enable="True" id="141" name="Set Variable">
+    <Value>
+      <Calculation><![CDATA[GetValue ( $ids ; $i )]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$aid</Name>
+  </Step>
+  <Step enable="True" id="89" name="# (comment)">
+    <Restore state="False"/>
+    <Text>Snapshot the active recipients as they stand right now, so a later change to ReportRecipient does not rewrite history.</Text>
+  </Step>
+  <Step enable="True" id="141" name="Set Variable">
+    <Value>
+      <Calculation><![CDATA[ExecuteSQL (
+  "SELECT Email FROM ReportRecipient
+   WHERE AirportID = ? AND Active = 'Y' ORDER BY Email" ;
+  "" ; Char ( 13 ) ;
+  $aid
+)]]></Calculation>
+    </Value>
+    <Repetition>
+      <Calculation><![CDATA[1]]></Calculation>
+    </Repetition>
+    <Name>$emails</Name>
+  </Step>
+  <Step enable="True" id="7" name="New Record/Request">
+  </Step>
+  <Step enable="True" id="76" name="Set Field">
+    <Calculation><![CDATA[$aid]]></Calculation>
+    <Field table="ReportRun" id="0" name="AirportID"/>
+  </Step>
+  <Step enable="True" id="76" name="Set Field">
+    <Calculation><![CDATA[$now]]></Calculation>
+    <Field table="ReportRun" id="0" name="DateGenerated"/>
+  </Step>
+  <Step enable="True" id="76" name="Set Field">
+    <Calculation><![CDATA["Staged"]]></Calculation>
+    <Field table="ReportRun" id="0" name="Status"/>
+  </Step>
+  <Step enable="True" id="76" name="Set Field">
+    <Calculation><![CDATA[$emails]]></Calculation>
+    <Field table="ReportRun" id="0" name="RecipientsSnapshot"/>
+  </Step>
+  <Step enable="True" id="76" name="Set Field">
+    <Calculation><![CDATA[""]]></Calculation>
+    <Field table="ReportRun" id="0" name="PDFPath"/>
+  </Step>
+  <Step enable="True" id="76" name="Set Field">
+    <Calculation><![CDATA[$start]]></Calculation>
+    <Field table="ReportRun" id="0" name="PeriodStart"/>
+  </Step>
+  <Step enable="True" id="76" name="Set Field">
+    <Calculation><![CDATA[$end]]></Calculation>
+    <Field table="ReportRun" id="0" name="PeriodEnd"/>
+  </Step>
+  <Step enable="True" id="75" name="End Loop">
+  </Step>
+  <Step enable="True" id="89" name="# (comment)">
+    <Restore state="False"/>
+    <Text>--- Return to the list. The layout change commits the last record and forces the web viewer calculation to re-evaluate, which clears the selection and fills in Last Report. ---</Text>
+  </Step>
+  <Step enable="True" id="6" name="Go to Layout">
+    <LayoutDestination value="SelectedLayout"/>
+    <Layout id="0" name="Airport List"></Layout>
+    <Animation value=""/>
+  </Step>
+</fmxmlsnippet>

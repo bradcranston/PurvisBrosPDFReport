@@ -1,0 +1,80 @@
+<fmxmlsnippet type="FieldDefinition">
+  <Field id="1" name="RunID" dataType="text" fieldType="normal" repetitions="1">
+    <Calculation></Calculation>
+    <AutoEntry><Calculation ChangeUserAcct="False" ChangeTimestamp="False" NoModDate="False"/></AutoEntry>
+    <Validation ValidateProcedure="False" AlwaysValidate="False"/>
+    <Storage Global="False" MaxRepetitions="1" Indexing="None" IndexLanguage="English"/>
+  </Field>
+  <Field id="2" name="SortOrder" dataType="number" fieldType="normal" repetitions="1">
+    <Calculation></Calculation>
+    <AutoEntry><Calculation ChangeUserAcct="False" ChangeTimestamp="False" NoModDate="False"/></AutoEntry>
+    <Validation ValidateProcedure="False" AlwaysValidate="False"/>
+    <Storage Global="False" MaxRepetitions="1" Indexing="All" IndexLanguage="English"/>
+  </Field>
+  <Field id="3" name="RowType" dataType="text" fieldType="normal" repetitions="1">
+    <Comment>invoice | batch | card | transaction</Comment>
+    <Calculation></Calculation>
+    <AutoEntry><Calculation ChangeUserAcct="False" ChangeTimestamp="False" NoModDate="False"/></AutoEntry>
+    <Validation ValidateProcedure="False" AlwaysValidate="False"/>
+    <Storage Global="False" MaxRepetitions="1" Indexing="All" IndexLanguage="English"/>
+  </Field>
+  <Field id="4" name="IndentLevel" dataType="number" fieldType="normal" repetitions="1">
+    <Comment>0-3, drives left-padding of DisplayLabel</Comment>
+    <Calculation></Calculation>
+    <AutoEntry><Calculation ChangeUserAcct="False" ChangeTimestamp="False" NoModDate="False"/></AutoEntry>
+    <Validation ValidateProcedure="False" AlwaysValidate="False"/>
+    <Storage Global="False" MaxRepetitions="1" Indexing="None" IndexLanguage="English"/>
+  </Field>
+  <Field id="5" name="DisplayLabel" dataType="text" fieldType="normal" repetitions="1">
+    <Comment>Pre-formatted left column text, e.g. "CC Invoice # 2627124007"</Comment>
+    <Calculation></Calculation>
+    <AutoEntry><Calculation ChangeUserAcct="False" ChangeTimestamp="False" NoModDate="False"/></AutoEntry>
+    <Validation ValidateProcedure="False" AlwaysValidate="False"/>
+    <Storage Global="False" MaxRepetitions="1" Indexing="None" IndexLanguage="English"/>
+  </Field>
+  <Field id="6" name="DateOrEpos" dataType="text" fieldType="normal" repetitions="1">
+    <Comment>Batch date at batch rows, epos/tail # elsewhere</Comment>
+    <Calculation></Calculation>
+    <AutoEntry><Calculation ChangeUserAcct="False" ChangeTimestamp="False" NoModDate="False"/></AutoEntry>
+    <Validation ValidateProcedure="False" AlwaysValidate="False"/>
+    <Storage Global="False" MaxRepetitions="1" Indexing="None" IndexLanguage="English"/>
+  </Field>
+  <Field id="7" name="TxnCount" dataType="number" fieldType="normal" repetitions="1">
+    <Calculation></Calculation>
+    <AutoEntry><Calculation ChangeUserAcct="False" ChangeTimestamp="False" NoModDate="False"/></AutoEntry>
+    <Validation ValidateProcedure="False" AlwaysValidate="False"/>
+    <Storage Global="False" MaxRepetitions="1" Indexing="None" IndexLanguage="English"/>
+  </Field>
+  <Field id="8" name="Gross" dataType="number" fieldType="normal" repetitions="1">
+    <Calculation></Calculation>
+    <AutoEntry><Calculation ChangeUserAcct="False" ChangeTimestamp="False" NoModDate="False"/></AutoEntry>
+    <Validation ValidateProcedure="False" AlwaysValidate="False"/>
+    <Storage Global="False" MaxRepetitions="1" Indexing="None" IndexLanguage="English"/>
+  </Field>
+  <Field id="9" name="ProcFee" dataType="number" fieldType="normal" repetitions="1">
+    <Calculation></Calculation>
+    <AutoEntry><Calculation ChangeUserAcct="False" ChangeTimestamp="False" NoModDate="False"/></AutoEntry>
+    <Validation ValidateProcedure="False" AlwaysValidate="False"/>
+    <Storage Global="False" MaxRepetitions="1" Indexing="None" IndexLanguage="English"/>
+  </Field>
+  <Field id="10" name="Net" dataType="number" fieldType="normal" repetitions="1">
+    <Calculation></Calculation>
+    <AutoEntry><Calculation ChangeUserAcct="False" ChangeTimestamp="False" NoModDate="False"/></AutoEntry>
+    <Validation ValidateProcedure="False" AlwaysValidate="False"/>
+    <Storage Global="False" MaxRepetitions="1" Indexing="None" IndexLanguage="English"/>
+  </Field>
+  <Field id="11" name="GallonsNote" dataType="text" fieldType="normal" repetitions="1">
+    <Comment>e.g. "14.3 gal", blank except on transaction rows</Comment>
+    <Calculation></Calculation>
+    <AutoEntry><Calculation ChangeUserAcct="False" ChangeTimestamp="False" NoModDate="False"/></AutoEntry>
+    <Validation ValidateProcedure="False" AlwaysValidate="False"/>
+    <Storage Global="False" MaxRepetitions="1" Indexing="None" IndexLanguage="English"/>
+  </Field>
+  <Field id="12" name="Matched" dataType="number" fieldType="normal" repetitions="1">
+    <Comment>1/0, drives green/red match badge conditional formatting</Comment>
+    <Calculation></Calculation>
+    <AutoEntry><Calculation ChangeUserAcct="False" ChangeTimestamp="False" NoModDate="False"/></AutoEntry>
+    <Validation ValidateProcedure="False" AlwaysValidate="False"/>
+    <Storage Global="False" MaxRepetitions="1" Indexing="None" IndexLanguage="English"/>
+  </Field>
+</fmxmlsnippet>
