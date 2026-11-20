@@ -2,7 +2,7 @@ import json
 import os
 
 # Resolve against this script's own folder. The previous hard-coded path
-# ("~/Documents/VS Repositories/PurvisBrosPDFReport/") no longer exists, so the
+# ("~/Documents/Clients/Purvis Bros/Code/PurvisBrosPDFReport/") no longer exists, so the
 # script could only fail or, worse, write the build somewhere nothing deploys from.
 REPO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "")
 

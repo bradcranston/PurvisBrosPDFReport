@@ -25,9 +25,9 @@ runs = [[""]] if "--emptyruns" in sys.argv else [["1", "8/20/2026"], ["29", "8/2
 payload = json.dumps({"airports": airports, "recip": recip, "epos": epos, "runs": runs},
                      ensure_ascii=False)
 
-src = open("/Users/bradleyjcranstonjr/Documents/VS Repositories/PurvisBrosPDFReport/airport-list.html").read()
+src = open("/Users/bradleyjcranstonjr/Documents/Clients/Purvis Bros/Code/PurvisBrosPDFReport/airport-list.html").read()
 marker = '/*DATA_JSON*/{"airports":[],"recip":[],"epos":[],"runs":[]}/*END_DATA_JSON*/'
 assert marker in src, "placeholder marker not found"
-open("/Users/bradleyjcranstonjr/Documents/VS Repositories/PurvisBrosPDFReport/airport-list.preview.html","w").write(
+open("/Users/bradleyjcranstonjr/Documents/Clients/Purvis Bros/Code/PurvisBrosPDFReport/airport-list.preview.html","w").write(
     src.replace(marker, payload))
 print("airports:", len(airports), "| payload bytes:", len(payload), "| runs:", runs[:1])

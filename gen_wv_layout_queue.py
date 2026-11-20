@@ -1,4 +1,4 @@
-REPO = "/Users/bradleyjcranstonjr/Documents/VS Repositories/PurvisBrosPDFReport/"
+REPO = "/Users/bradleyjcranstonjr/Documents/Clients/Purvis Bros/Code/PurvisBrosPDFReport/"
 calc = open(REPO + "report-queue-webviewer-calc.txt").read().rstrip()
 
 assert "]]>" not in calc, "calc contains a CDATA terminator"

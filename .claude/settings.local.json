@@ -49,7 +49,7 @@
       "mcp__proofkit-mcp__deploy_html",
       "Bash(python3 build_preview.py --emptyruns)",
       "Bash(python3 build_preview.py)",
-      "Bash(cp build_preview.py airports.csv gen_wv_layout.py \"/Users/bradleyjcranstonjr/Documents/VS Repositories/PurvisBrosPDFReport/\")",
+      "Bash(cp build_preview.py airports.csv gen_wv_layout.py \"/Users/bradleyjcranstonjr/Documents/Clients/Purvis Bros/Code/PurvisBrosPDFReport/\")",
       "Bash(python3 gen_wv_layout.py)",
       "Bash(xmllint --noout AirportList-Layout.fmxmlsnippet.xml)",
       "Bash(python3 build_queue_preview.py)",

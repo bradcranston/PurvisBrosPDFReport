@@ -136,7 +136,7 @@ Script Workspace. Paste confirmed working by the user. Contents, in order:
 5. `$txnRows` — `ExecuteSQL` against `"Transaction"`, intentionally unfiltered by date.
 6. Loop building `$transactionsJSON` via `MiddleValues`.
 7. `$args` = `JSONSetElement` combining both arrays.
-8. `$jsSource` = `MBS("Text.ReadTextFile"; "/Users/bradleyjcranstonjr/Documents/VS Repositories/PurvisBrosPDFReport/ccreimbursement-report.js"; "UTF-8")`
+8. `$jsSource` = `MBS("Text.ReadTextFile"; "/Users/bradleyjcranstonjr/Documents/Clients/Purvis Bros/Code/PurvisBrosPDFReport/ccreimbursement-report.js"; "UTF-8")`
    — real local path, not a placeholder (will need to change for Server deployment).
 9. `$env` = `MBS("JS.New")` → `$evalOk` = `MBS("JS.Evaluate"; $env; $jsSource)` →
    `$result` = `MBS("JS.CallFunction"; $env; "buildReconciliationReport"; $args)` →
