@@ -41,6 +41,9 @@
   }
   /* EPOS checkboxes sit inline in the header meta line. nowrap keeps a number
      from being split from its own box when the row wraps. */
+  /* Dismiss stale and Clear queue sit together on the right: only the first
+     visible one takes margin-left:auto. */
+  #dismissstale:not([hidden]) + #clearqueue{margin-left:0;}
   .btn-xs{padding:2px 8px;font-size:10.5px;white-space:nowrap;margin-left:4px;}
   .eposbox{
     display:inline-flex;align-items:center;gap:4px;margin-right:9px;
@@ -56,6 +59,13 @@
   .tab.on{background:var(--indigo50);border-color:var(--indigo500);color:var(--indigo600);font-weight:500;}
   .tab .c{color:var(--slate400);font-size:10.5px;}
   .tab.on .c{color:var(--indigo600);}
+
+  .search{margin-top:10px;}
+  .search input{
+    width:100%;font:inherit;font-size:12px;padding:6px 9px;border:1px solid var(--slate200);
+    border-radius:6px;background:var(--white);color:var(--slate900);
+  }
+  .search input:focus{outline:none;border-color:var(--indigo500);box-shadow:0 0 0 3px rgba(99,102,241,.15);}
 
   .qlist{flex:1;overflow:auto;}
   .run{
@@ -188,8 +198,10 @@
       <div class="mailrow"><span id="mailmode" class="mailmode"></span><button class="btn btn-ghost btn-sm" id="emailsettings">Email settings</button></div>
       <div class="tabrow">
         <div class="tabs" id="tabs"></div>
+        <button class="btn btn-ghost btn-sm" id="dismissstale" hidden>Dismiss stale</button>
         <button class="btn btn-ghost btn-sm" id="clearqueue" hidden>Clear queue</button>
       </div>
+      <div class="search"><input type="search" id="qsearch" placeholder="Search airport…" autocomplete="off" spellcheck="false"></div>
       <div class="bulk" id="bulk" hidden>
         <span>Period for all cued</span>
         <input type="date" id="bs">
@@ -216,6 +228,7 @@
     <div class="actionbar">
       <span class="note" id="status"></span>
       <div class="spacer"></div>
+      <button class="btn btn-ghost" id="dismiss" hidden>Dismiss</button>
       <button class="btn btn-ghost" id="unstage" disabled>Remove from queue</button>
       <button class="btn btn-ghost" id="generate" disabled>Generate PDF</button>
       <button class="btn btn-primary" id="sendone" disabled>Email report</button>
@@ -913,6 +926,7 @@ var runs = clean(RAW.runs).map(function(r){
     airportID: aid,
     airport: airportName[aid] || ("Airport " + aid),
     cued: fmtDate(r[2]),
+    genISO: String(r[2]||"").trim().slice(0,10),
     status: String(r[3]||"").trim() || "Staged",
     pdf: String(r[4]||"").trim(),
     periodStart: fmtDate(r[5]),
@@ -979,7 +993,37 @@ function inPeriod(v){
   return true;
 }
 
-var state = { filter: "open" };
+var state = { filter: "open", q: "" };
+
+// The page is still rebuilt from scratch after an action (generate, send,
+// dismiss...). Tab, search text and list scroll survive that in window.name,
+// which outlives the data: URL being replaced in the same web viewer.
+// Wrapped in try: storage on a data: page is not something to depend on.
+var VIEW_KEY = "rqView:";
+var savedView = (function(){
+  try {
+    var n = String(window.name||"");
+    return n.indexOf(VIEW_KEY) === 0 ? JSON.parse(n.slice(VIEW_KEY.length)) : null;
+  } catch(e){ return null; }
+})();
+if (savedView){
+  if (savedView.f) state.filter = savedView.f;
+  if (savedView.q) state.q = savedView.q;
+}
+function saveView(){
+  try {
+    window.name = VIEW_KEY + JSON.stringify({ f: state.filter, q: state.q, s: $("qlist").scrollTop });
+  } catch(e){}
+}
+
+// Airport search: a case-insensitive match anywhere in the name, also tried
+// against the airport ID so "69" finds PRO AV.
+function matchesSearch(r){
+  var q = state.q.trim().toLowerCase();
+  if (!q) return true;
+  return r.airport.toLowerCase().indexOf(q) >= 0 || r.airportID === q;
+}
+function searched(){ return runs.filter(matchesSearch); }
 var MAIL = RAW.email || { test: true, to: "" };
 var $ = function(id){ return document.getElementById(id); };
 
@@ -989,7 +1033,7 @@ function statusClass(s){
   if (k === "generated" || k === "complete" || k === "sent") return "b-generated";
   if (k === "error" || k === "failed") return "b-error";
   if (k === "cancelled" || k === "canceled") return "b-cancelled";
-  return "b-other";
+  return "b-other";   // includes Dismissed: plain grey, no strike-through
 }
 
 // A cancelled run is neither cued nor run -- bucket it separately rather than
@@ -998,6 +1042,10 @@ function bucket(status){
   var k = String(status||"").toLowerCase();
   if (k === "staged") return "staged";
   if (k === "cancelled" || k === "canceled") return "cancelled";
+  // Dismissed (Report - Dismiss): generated but deliberately never going to be
+  // emailed. Its own bucket so it leaves Open, and so Clear Queue -- which
+  // deletes Cancelled -- can never reach it and the PDF it holds.
+  if (k === "dismissed") return "dismissed";
   return "generated";
 }
 
@@ -1010,19 +1058,37 @@ function bucket(status){
 // also the only copy of the PDF and the only proof of what went to whom.
 function lane(r){
   var b = bucket(r.status);
-  if (b === "staged" || b === "cancelled") return b;
+  if (b === "staged" || b === "cancelled" || b === "dismissed") return b;
   return r.sentAt ? "sent" : "generated";
 }
 
+// Unsent generated runs nobody is going to email: no activity in their period,
+// or generated more than STALE_DAYS ago. These are what "Dismiss stale" offers.
+// A null total (period older than the totals window) counts as old.
+var STALE_DAYS = 14;
+var staleBefore = (function(){
+  var d = new Date(); d.setDate(d.getDate() - STALE_DAYS);
+  return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2);
+})();
+function stale(r){
+  if (lane(r) !== "generated") return false;
+  var t = runTotals(r);
+  if (t && t.invoices === 0) return true;
+  return !t || (r.genISO && r.genISO < staleBefore);
+}
+
 function counts(){
-  var c = { all: runs.length, staged: 0, generated: 0, cancelled: 0, sent: 0 };
-  runs.forEach(function(r){ c[lane(r)]++; });
+  // Counts follow the search, so with "Venango" typed each tab says how many
+  // of Venango's reports it holds.
+  var s = searched();
+  var c = { all: s.length, staged: 0, generated: 0, cancelled: 0, sent: 0, dismissed: 0 };
+  s.forEach(function(r){ c[lane(r)]++; });
   c.open = c.staged + c.generated;
   return c;
 }
 
 function visible(){
-  return runs.filter(function(r){
+  return searched().filter(function(r){
     if (state.filter === "all") return true;
     var l = lane(r);
     // Open is everything still in play: cued, or run but not emailed yet.
@@ -1033,11 +1099,14 @@ function visible(){
 
 function renderTabs(){
   var c = counts();
-  var defs = [["open","Open",c.open],["staged","Cued",c.staged],["generated","Run",c.generated]];
+  // "Not sent" was labelled "Run"; it is generated but never emailed, and
+  // people read "Run" as "has gone out".
+  var defs = [["open","Open",c.open],["staged","Cued",c.staged],["generated","Not sent",c.generated]];
   // Sent and Cancelled only appear once there is something in them. All stays
   // last so the full list, sent reports included, is always one click away.
   if (c.sent) defs.push(["sent","Sent",c.sent]);
   if (c.cancelled) defs.push(["cancelled","Cancelled",c.cancelled]);
+  if (c.dismissed) defs.push(["dismissed","Dismissed",c.dismissed]);
   defs.push(["all","All",c.all]);
   // If the tab we were on has just disappeared -- the last cancelled run got
   // cleared, say -- fall back to Open rather than render an empty list with no
@@ -1057,6 +1126,11 @@ function renderTabs(){
   var clearable = c.staged + c.cancelled;
   clear.hidden = !clearable;
   clear.textContent = "Clear queue (" + clearable + ")";
+  // Same hidden-when-empty rule. Report - Dismiss asks before doing anything.
+  var st = $("dismissstale"), n = runs.filter(stale).length;
+  st.hidden = !n;
+  st.textContent = "Dismiss stale (" + n + ")";
+  st.title = "Not-sent reports with no activity, or generated more than " + STALE_DAYS + " days ago";
 }
 
 // What happened to this run's email, if anything has. EmailResult holds "Sent",
@@ -1087,7 +1161,9 @@ function renderList(){
       + '<div class="side">'+amt
       +   '<span class="badge '+statusClass(r.status)+'">'+esc(r.status)+'</span></div>'
       + '</div>';
-  }).join("") : '<div class="qempty">No reports in this view.</div>';
+  }).join("") : '<div class="qempty">'
+      + (state.q.trim() ? 'No reports for “'+esc(state.q.trim())+'” in this view.' : 'No reports in this view.')
+      + '</div>';
 }
 
 function cuedRuns(){ return runs.filter(function(r){ return bucket(r.status) === "staged"; }); }
@@ -1252,8 +1328,10 @@ function renderPreview(){
 
   // refdocNo -> real invoice date (CCReimbursementPull::dPostDate), trimmed off
   // the "2026-06-23T00:00:00" form FileMaker hands back.
+  // RQ_SelJSON no longer repeats the invoice-date map inside sel; the page
+  // already has the whole map as RAW.invDates.
   var invDateMap = {};
-  (sel.invoiceDates||[]).forEach(function(d){
+  (sel.invoiceDates || RAW.invDates || []).forEach(function(d){
     if (d && d[0]) invDateMap[String(d[0]).trim()] = String(d[1]||"").slice(0,10);
   });
   var invDateList = Object.keys(invDateMap).map(function(k){
@@ -1390,7 +1468,14 @@ function renderActions(){
   $("generate").disabled = !r || cancelled;
   $("sendone").disabled  = !r || !unsent(r);
   $("sendone").textContent = r && r.sentAt ? "Emailed" : (MAIL.test ? "Send test email" : "Email report");
-  $("unstage").disabled  = !r || cancelled;
+  var l = r ? lane(r) : "";
+  // Dismiss for a report that was generated and never emailed; Restore puts a
+  // dismissed one back so it can be sent. Hidden for everything else.
+  $("dismiss").hidden = !(l === "generated" || l === "dismissed");
+  $("dismiss").textContent = l === "dismissed" ? "Restore" : "Dismiss";
+  // A dismissed run is kept for its PDF; Remove (whose Delete option would
+  // destroy it) is not offered. Restore it first if it really has to go.
+  $("unstage").disabled  = !r || cancelled || l === "dismissed";
   $("status").textContent = r
     ? (r.pdf ? "PDF: " + r.pdf : "No PDF generated yet.")
     : "";
@@ -1401,17 +1486,64 @@ function render(){ renderTabs(); renderList(); renderFoot(); renderSend(); rende
 $("tabs").addEventListener("click", function(e){
   var t = e.target.closest(".tab"); if(!t) return;
   state.filter = t.dataset.f; renderTabs(); renderList();
+  $("qlist").scrollTop = 0; saveView();
 });
 
+// Filters as you type. Only the tabs and the list redraw; nothing goes to
+// FileMaker.
+$("qsearch").addEventListener("input", function(e){
+  state.q = e.target.value;
+  renderTabs(); renderList();
+  $("qlist").scrollTop = 0; saveView();
+});
+$("qsearch").addEventListener("keydown", function(e){
+  if (e.key === "Escape" && state.q){ e.target.value = ""; e.target.dispatchEvent(new Event("input")); }
+});
+var scrollSaveTimer = null;
+$("qlist").addEventListener("scroll", function(){
+  clearTimeout(scrollSaveTimer); scrollSaveTimer = setTimeout(saveView, 150);
+});
+
+// Selecting a report no longer reloads the page. It used to set
+// ReportRun::gSelectedRunID, which the viewer calc depended on, so every click
+// rebuilt the whole data: URL -- the page blanked, the list jumped back to the
+// top and all ~15 queries ran again. Now the calc reads the global through
+// GetField (no dependency), and Report - Show Run stores the selection and
+// hands just this run's detail back through rqShowRun below.
+function markSelected(id){
+  [].forEach.call(document.querySelectorAll("#qlist .run.on"), function(n){ n.classList.remove("on"); });
+  var el = document.querySelector('#qlist .run[data-id="'+id+'"]');
+  if (el) el.classList.add("on");
+}
 $("qlist").addEventListener("click", function(e){
   var el = e.target.closest(".run"); if(!el) return;
   var id = el.dataset.id;
+  if (id === selectedID) return;
   if (window.FileMaker && window.FileMaker.PerformScript){
+    // Highlight at once so the click feels instant; the preview follows when
+    // the script answers.
+    markSelected(id);
+    $("pbody").innerHTML = '<div class="empty"><div class="big">Loading…</div></div>';
     window.FileMaker.PerformScript("Report - Show Run", JSON.stringify({ runID: id }));
   } else {
     selectedID = id; render();   // preview mode: selection only, no data refetch
   }
 });
+
+// Called by Report - Show Run (Perform JavaScript in Web Viewer) with
+// RQ_SelJSON for the clicked run. Swaps in the new selection and redraws the
+// right-hand pane only; the list, its scroll position and the search box are
+// left exactly as they are.
+window.rqShowRun = function(json){
+  var s;
+  try { s = typeof json === "string" ? JSON.parse(json) : json; } catch(e){ return; }
+  if (!s) return;
+  sel = s;
+  selectedID = String(s.runID||"").trim();
+  period = { start: s.periodStartISO || "", end: s.periodEndISO || "" };
+  markSelected(selectedID);
+  renderHead(); renderPreview(); renderActions();
+};
 
 $("generate").addEventListener("click", function(){
   if (!selectedID) return;
@@ -1535,6 +1667,21 @@ $("clearqueue").addEventListener("click", function(){
   }
 });
 
+// Report - Dismiss asks before dismissing (with the count) and refreshes the
+// viewer afterwards; restoring needs no question.
+function dismissRuns(ids, restore){
+  if (ids.length && window.FileMaker && window.FileMaker.PerformScript){
+    window.FileMaker.PerformScript("Report - Dismiss", JSON.stringify({ runIDs: ids, restore: !!restore }));
+  }
+}
+$("dismiss").addEventListener("click", function(){
+  var r = runs.filter(function(x){ return x.id===selectedID; })[0];
+  if (r) dismissRuns([r.id], lane(r) === "dismissed");
+});
+$("dismissstale").addEventListener("click", function(){
+  dismissRuns(runs.filter(stale).map(function(r){ return r.id; }), false);
+});
+
 $("unstage").addEventListener("click", function(){
   if (!selectedID) return;
   // The confirm() that used to sit here is gone: Report - Unstage now asks the
@@ -1545,7 +1692,10 @@ $("unstage").addEventListener("click", function(){
   }
 });
 
+$("qsearch").value = state.q;
 render();
+// Back to where the list was before the page was rebuilt.
+if (savedView && savedView.s) $("qlist").scrollTop = savedView.s;
 </script>
 </body>
 </html>
