@@ -397,7 +397,7 @@ if (savedView){
 }
 function saveView(){
   try {
-    window.name = VIEW_KEY + JSON.stringify({ f: state.filter, q: state.q, s: $("qlist").scrollTop });
+    window.name = VIEW_KEY + JSON.stringify({ f: state.filter, q: state.q, s: $("qlist").scrollTop, sel: selectedID });
   } catch(e){}
 }
 
@@ -928,6 +928,7 @@ window.rqShowRun = function(json){
   period = { start: s.periodStartISO || "", end: s.periodEndISO || "" };
   markSelected(selectedID);
   renderHead(); renderPreview(); renderActions();
+  saveView();
 };
 
 $("generate").addEventListener("click", function(){
@@ -1081,6 +1082,29 @@ $("qsearch").value = state.q;
 render();
 // Back to where the list was before the page was rebuilt.
 if (savedView && savedView.s) $("qlist").scrollTop = savedView.s;
+
+// 12/2/26: the viewer calc no longer sends the selected run at all (reading the
+// selection global through GetField made FileMaker re-run every query on each
+// redraw -- an endless "Processing Query" loop for remote users). The page
+// remembers its own selection in window.name and asks Report - Show Run for it
+// again after a rebuild. Skipped if that run is gone (deleted or cleared).
+(function(){
+  var want = savedView && savedView.sel ? String(savedView.sel) : "";
+  if (!want || selectedID) return;
+  if (!runs.some(function(r){ return r.id === want; })) return;
+  markSelected(want);
+  $("pbody").innerHTML = '<div class="empty"><div class="big">Loading…</div></div>';
+  // FileMaker injects window.FileMaker a moment after load, so poll briefly
+  // (up to ~10 s) rather than checking once. Asks only once.
+  var tries = 0;
+  (function ask(){
+    if (window.FileMaker && window.FileMaker.PerformScript){
+      window.FileMaker.PerformScript("Report - Show Run", JSON.stringify({ runID: want }));
+    } else if (++tries < 200){
+      setTimeout(ask, 50);
+    }
+  })();
+})();
 </script>
 </body>
 </html>

@@ -16,19 +16,19 @@ Let ( [
 		 WHERE Active = 'Y' GROUP BY AirportID" ; fs ; rs ) ;
 
 	// ------------------------------------------------------ selected run ----
-	// 12/1/26 bc: read through GetField so this calc does NOT depend on the global.
-	// It used to reference ReportRun::gSelectedRunID directly, so every click in the
-	// queue (Report - Show Run sets it) rebuilt this whole data: URL -- the page
-	// blanked, the list jumped to the top and every query below ran again.
-	// Show Run now pushes the selected run's detail into the open page with
-	// Perform JavaScript instead. Scripts that need the page rebuilt (generate,
-	// send, set EPOS / period) do Refresh Object [ "wvReportQueue" ], and the
-	// rebuild still picks up the selection from the global here.
-	selID = GetField ( "ReportRun::gSelectedRunID" ) ;
-
-	// The selected run's detail. Same function Report - Show Run sends, so the
-	// first paint and a click can never disagree.
-	sel = RQ_SelJSON ( selID ) ;
+	// 12/2/26 bc: this calc no longer carries the selected run at all.
+	// 12/1/26 it read ReportRun::gSelectedRunID through GetField so a click would
+	// not rebuild the page -- but a calc whose fields FileMaker cannot see is
+	// re-evaluated on every window redraw. For a remote user the queries below
+	// are slow enough to put up "Processing Query", closing that redraws, which
+	// re-ran the calc: an endless loop (Help Scout 128197).
+	// Now the ONLY field reference is ReportRun::gQueueRefresh, a global nothing
+	// sets, so the calc rebuilds only on a layout change or Refresh Object
+	// [ "wvReportQueue" ] (generate, send, set EPOS / period). Selection lives in
+	// the page: a click calls Report - Show Run, which sends RQ_SelJSON through
+	// Perform JavaScript, and after a rebuild the page asks for it again.
+	dep = ReportRun::gQueueRefresh ;
+	sel = "{}" ;
 
 	// The real invoice date per invoice, from CCReimbursementPull::dPostDate.
 	// DISTINCT because the table holds duplicate rows; no invoice carries two
@@ -126,6 +126,7 @@ Let ( [
 
 ] ;
 
-	"data:text/html," & merged
+	// Left ( dep ; 0 ) adds nothing; it keeps the field reference live.
+	"data:text/html," & merged & Left ( dep ; 0 )
 
 )
