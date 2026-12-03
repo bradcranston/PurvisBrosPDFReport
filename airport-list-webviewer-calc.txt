@@ -51,7 +51,8 @@ Let ( [
 	// The Dashboard's Report Period when one is set this session (globals), so a
 	// range picked there carries over. Otherwise the last seven days of
 	// reimbursement data, the same fallback the queue and the server script use.
-	maxBatch = ExecuteSQL ( "SELECT MAX(dBatchDate) FROM CCReimbursement" ; "" ; "" ) ;
+	// 12/3/26 bc: ORDER BY ... FETCH FIRST 1 instead of MAX(dBatchDate) -- same result, ~55 ms vs ~515 ms.
+	maxBatch = ExecuteSQL ( "SELECT dBatchDate FROM CCReimbursement ORDER BY dBatchDate DESC FETCH FIRST 1 ROWS ONLY" ; "" ; "" ) ;
 	mRaw = Left ( maxBatch ; 10 ) ;
 	// Never GetAsDate an ISO string: in a US-format file it reads 2026 as a month.
 	maxDate = If ( Middle ( mRaw ; 5 ; 1 ) = "-" ;

@@ -1,0 +1,25 @@
+// wvAirportPicker on layout "Customer Report Manager" (Airport Detail), as live 12/3/26.
+// 12/3/26 bc: added the ReportRun::gQueueRefresh reference. Before, this calc had no field
+// reference at all (only ExecuteSQL), the same shape that re-ran on every redraw and put remote
+// users into an endless "Processing Query" loop on the Report Queue (Help Scout 128197).
+Let ( [
+	fs = Char ( 31 ) ;
+	rs = Char ( 30 ) ;
+	dep = ReportRun::gQueueRefresh ;
+	rawA = ExecuteSQL (
+		"SELECT AirportID, Name, City, State, Active, ReportFrequency
+		 FROM Airport ORDER BY Name" ; fs ; rs ) ;
+	rawR = ExecuteSQL (
+		"SELECT AirportID, COUNT(*) FROM ReportRecipient
+		 WHERE Active = 'Y' GROUP BY AirportID" ; fs ; rs ) ;
+	rawE = ExecuteSQL (
+		"SELECT AirportID, COUNT(*) FROM Customer
+		 WHERE AirportID IS NOT NULL GROUP BY AirportID" ; fs ; rs ) ;
+	rawU = ExecuteSQL (
+		"SELECT AirportID, MAX(DateGenerated) FROM ReportRun
+		 GROUP BY AirportID" ; fs ; rs ) ;
+	// ... JSON conversion and merge into the AirportPicker HTML, unchanged ...
+	dummy = ""
+] ;
+	"data:text/html," & merged & Left ( dep ; 0 )
+)
